@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "desktop.h"
 
 #include "include/all_.h"
 
@@ -32,10 +33,7 @@ static inline void showCrashInfo() {
     display.setFontMode(1);
     display.setBitmapMode(1);
 
-    display.drawXBM(0, 0, 11, 11, image_Untitled_1_bits);
-
-    display.setFont(u8g2_font_profont11_tr);
-    display.drawStr(13, 10, "C3OS BLSOD");
+    DesktopUI::titleBar(display, 0, 0, 128, "C3OS BLSOD");
 
     display.setFont(u8g2_font_4x6_tr);
 
@@ -45,14 +43,14 @@ static inline void showCrashInfo() {
     char heap_buffer[32];
     snprintf(heap_buffer, sizeof(heap_buffer), "Current Heap: %d", currentHeap % 1000);
 
-    display.drawStr(1, 17, reset_buffer);
-    display.drawStr(1, 23, heap_buffer);
-    display.sendBuffer();
+    display.drawStr(5, 20, reset_buffer);
+    display.drawStr(5, 27, heap_buffer);
 
-    display.drawStr(1, 63, pCap.c_str());
-    display.drawStr(1, 57, mill.c_str());
-    display.drawStr(1, 51, cap.c_str());
-    display.drawStr(1, 45, pca.c_str());
+    display.drawStr(5, 54, pCap.c_str());
+    display.drawStr(5, 47, mill.c_str());
+    display.drawStr(5, 40, cap.c_str());
+    display.drawStr(5, 33, pca.c_str());
+    display.drawStr(5, 62, "OK: Recovery");
 
     display.sendBuffer();
     btnOK.attachClick([]() { isOnErrorFlag = false; delay(50); C3OSRecovery(); });

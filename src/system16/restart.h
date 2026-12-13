@@ -33,7 +33,7 @@ inline void safe_restart() {
 }
 
 inline void restart_now() {
-    DialogChoice choice = confirmDialog("Restart?", "Reboots the device", "Long-press OK: force restart");
+    DialogChoice choice = confirmDialog("Restart?", "Reboots the device", "Hold OK: force restart");
 
     switch (choice) {
         case DialogChoice::CONFIRM:

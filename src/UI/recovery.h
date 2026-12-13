@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "desktop.h"
 
 #include "config/config.h"
 #include "config/var_declare.h"
@@ -34,15 +35,9 @@ inline void C3OSRecovery() {
     display.clearBuffer();
     display.setFontMode(1);
     display.setBitmapMode(1);
-    display.sendBuffer();
-
-    display.drawXBM(1, 1, 9, 8, image_Alert_bits);
-
+    DesktopUI::titleBar(display, 0, 0, 128, "C3OS Recovery");
     display.setFont(u8g2_font_5x8_tr);
-    display.drawStr(13, 9, "C3OS Recovery");
-    display.sendBuffer();
-
-    display.drawStr(1, 21, "Checking EEPROM...");
+    display.drawStr(5, 21, "Checking EEPROM...");
     display.sendBuffer();
 
     for (uint8_t addr = 1; addr < 127; addr++) {
@@ -56,7 +51,7 @@ inline void C3OSRecovery() {
         }
     }
 
-    display.drawStr(1, 29, "Dumping...");
+    display.drawStr(5, 29, "Dumping...");
     display.sendBuffer();
     String dump = createDump(pCap, mill, cap, pca);
     if (dumpToEEPROM(eep, 0, dump)) {
@@ -64,7 +59,7 @@ inline void C3OSRecovery() {
         display.sendBuffer();
     }
 
-    display.drawStr(1, 37, "Checking Device...");
+    display.drawStr(5, 37, "Checking Device...");
     display.sendBuffer();
 
     const char* chipModel = ESP.getChipModel();
@@ -78,7 +73,7 @@ inline void C3OSRecovery() {
         display.sendBuffer();
     }
 
-    display.drawStr(1, 45, "Reloading component");
+    display.drawStr(5, 45, "Reloading component");
     display.sendBuffer();
     stopAllService();
     delay(500);
@@ -86,8 +81,7 @@ inline void C3OSRecovery() {
     display.drawStr(115, 45, "OK");
     display.sendBuffer();
 
-    display.drawStr(1, 63, "Reboot?");
-    display.drawStr(105, 63, "WAIT");
+    DesktopUI::button(display, 5, 52, 63, "OK: Reboot", true);
     display.sendBuffer();
 
     btnOK.attachClick([]() { ESP.restart(); });

@@ -118,71 +118,91 @@ const char* initLua = R"lua(
 ---@diagnostic disable: undefined-global
 
 _OS_VERSION = "1.1.0b"
-print("\n[C3OS-LUA] System Link Initialized")
-print("C3OS Version: " .. _OS_VERSION .. "\n")
-collectgarbage("incremental", 110, 200)
+local started = c3_get_uptime()
 sys = {
     mem = function() return collectgarbage("count") end,
     gc = function() collectgarbage("generational") end,
     explore = function()
-        if runFileManager then
-            runFileManager()
-        else
-            print("Error: FM Not Linked Properly")
-        end
+        if runFileManager then return runFileManager() end
+        print("[INIT] File manager unavailable")
     end
 }
-print("-----------------------")
-c3_cls()
-c3_update()
-c3_drawRFrame(23, 13, 83, 40, 3)
-c3_drawBitmap(28, 17, 7, 8, "image_Rpc_active_bits")
-c3_set_font(1)
-c3_print("Init...", 37, 24)
-c3_draw_frame(27, 44, 75, 3)
-c3_update()
-c3_set_font(4)
-c3_print("Prep:", 27, 40)
-c3_print("User Data...", 47, 40)
-c3_update()
-local function load_config()
-    local config_path = "/cfg/user_prefs.lua"
-    if c3_file_exists(config_path) then
-        print("[INIT/CONFIG] Found user preferences!")
+
+-- Modules share this Lua state until the startup hook returns.
+local function execute(path, env)
+    local source = assert(c3_file_read(path), "read failed")
+    local chunk = assert(load(source, "@" .. path, "t", env or _G))
+    return chunk()
+end
+
+local steps = {
+    {"User preferences", "/cfg/user_prefs.lua", function(path)
+        local env = {}
+        execute(path, env)
+        assert(type(env.USER_CONF) == "table", "invalid USER_CONF")
+        USER_CONF = env.USER_CONF
+    end},
+    {"Display helpers", "/lib/ui.lua", function(path)
+        local ui = execute(path)
+        assert(type(ui) == "table" and type(ui.progress) == "function"
+            and type(ui.message) == "function", "invalid UI module")
+        sys.ui = ui
+    end},
+    {"System check", "/security/troops.lua", function(path)
+        execute(path)
+        assert(troops.check_system(), "system check failed")
+    end},
+    {"Startup hook", "/systemd/rclocal.lua", function(path)
+        assert(execute(path) ~= false, "startup hook failed")
+    end}
+}
+
+local warnings, lastWarning = 0, ""
+local function render(done, title, detail)
+    c3_cls()
+    c3_set_font(1)
+    c3_print("C3OS " .. _OS_VERSION, 2, 8)
+    c3_print(string.format("%d/%d  %3d%%", done, #steps, done * 100 // #steps), 80, 8)
+    c3_draw_line(2, 12, 125, 12)
+    c3_set_font(2)
+    c3_print(title, 2, 25)
+    c3_set_font(1)
+    c3_print(detail, 2, 36)
+    c3_draw_frame(2, 41, 124, 7)
+    if done > 0 then c3_draw_box(4, 43, done * 120 // #steps, 3) end
+    c3_print(string.format("Free %d KB", c3_get_heap_kb()), 2, 60)
+    c3_print("Warn " .. warnings, 95, 60)
+    c3_update()
+end
+
+USER_CONF = {}
+for i, step in ipairs(steps) do
+    local title, path, run = table.unpack(step)
+    render(i - 1, title, path)
+    local t = c3_get_uptime()
+    local ok, err = pcall(run, path)
+    print(string.format("[INIT/%s] %s (%d ms)", ok and "OK" or "WARN", path, c3_get_uptime() - t))
+    if ok then
+        -- Keep fast reads visible without slowing down longer operations.
+        local remaining = 300 - (c3_get_uptime() - t)
+        if remaining > 0 then c3_sleep(remaining) end
     else
-        print(
-            "[INIT/CONFIG] No user preferences found!")
+        warnings = warnings + 1
+        lastWarning = path
+        print("[INIT] " .. tostring(err))
+        render(i, "Warning", path)
+        c3_sleep(600)
     end
 end
-c3_draw_line(28, 45, 65, 45)
-c3_update()
-local checkFile_ = c3_file_exists("/bin")
-if checkFile_ then print("[INIT/BIN] Found bin folder!") end
-load_config()
-c3_draw_line(28, 45, 100, 45); c3_update()
-c3_sleep(100)
-print("[LUA/PROC] Initializing Background Process")
-local rc_path = "/systemd/rclocal.lua"
-print("[LUA/PROC] Finding RC Local...")
-if c3_file_exists(rc_path) then
-    print("[LUA/RCL] Found RC Local!")
-    local code = c3_file_read(rc_path)
-    if code then
-        print("[RD/LUA/RCL] Executing RC Local...")
-        local run_rc, err = load(code)
-        if run_rc then
-            print("[INIT] Executing RC Local...")
-            pcall(run_rc)
-        else
-            print("[INIT/ERR] Syntax error in rclocal: " .. tostring(err))
-        end
-    end
-else
-    print("[INIT/WARN] rclocal.lua not found, skipping services!")
-end
+
 sys.gc()
-print(string.format("[C3OS-LUA] Initialization Complete (%.2f KB Used)", sys.mem()))
-print("-----------------------\n")
+local elapsed = c3_get_uptime() - started
+local summary = string.format("%d ms / Lua %.1f KB", elapsed, sys.mem())
+render(#steps, warnings == 0 and "Lua ready" or "Init with warnings",
+    warnings == 0 and summary or lastWarning)
+print(string.format("[INIT] %s / %d warnings", summary, warnings))
+c3_sleep(warnings == 0 and 300 or 700)
+
 )lua";
 
 // Sub Function
@@ -214,6 +234,8 @@ void full_factory_reset() {
     display.sendBuffer();
 
     display.drawXBM(48, 12, 32, 40, image_Updating_bits);
+    display.setFont(u8g2_font_profont10_tr);
+    display.drawStr(44, 58, "Hang On!");
     display.sendBuffer();
 
     remFileDir("/bin");
@@ -238,11 +260,33 @@ void full_factory_reset() {
     display.sendBuffer();
 
     display.drawXBM(48, 7, 32, 40, image_Updating_bits);
-    display.setFont(u8g2_font_profont10_tr);
-    display.drawStr(27, 58, "Reinstalling...");
     display.sendBuffer();
 
+    for (int i=8; i<=103; i++) {
+        display.drawLine(22, 56, i, 56);
+        display.sendBuffer();
+        vTaskDelay(2 / portTICK_PERIOD_MS);
+    }
 
+    display.clearBuffer();
+    display.sendBuffer();
+
+    display.setFont(u8g2_font_profont12_tr);
+    display.drawStr(31, 29, "Welcome to,");
+    display.setFont(u8g2_font_profont15_tr);
+    display.drawStr(50, 41, "C3OS");
+    display.sendBuffer();
+
+    vTaskDelay(2000 / portTICK_PERIOD_MS);
+
+    display.clearBuffer();
+    display.drawFilledEllipse(4, 58, 12, 12);
+    display.drawFilledEllipse(121, 5, 16, 16);
+    display.setFont(u8g2_font_4x6_tr);
+    display.drawStr(36, 35, "Please Wait...");
+    display.drawEllipse(126, 61, 4, 4);
+    display.drawEllipse(4, 6, 12, 13);
+    display.sendBuffer();
 }
 
 // Main

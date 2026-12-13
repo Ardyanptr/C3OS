@@ -1,3 +1,4 @@
+#include "UI/desktop.h"
 #include "SystemRescue.h"
 #include <LittleFS.h>
 #include <Wire.h>
@@ -43,25 +44,19 @@ void SystemRescue::run(U8G2* display, OneButton* up, OneButton* down, OneButton*
 void SystemRescue::showToolMenu() {
     _display->clearBuffer();
     
-    // Header
-    _display->setDrawColor(1);
-    _display->drawBox(0, 0, 128, 11);
-    _display->setDrawColor(0);
-    _display->setFont(u8g2_font_6x10_tr);
-    _display->drawStr(15, 9, "RESCUE & REPAIR");
-    _display->setDrawColor(1);
+    DesktopUI::titleBar(*_display, 0, 0, 128, "Rescue & Repair");
 
     // Menu List
     for(int i=0; i<5; i++) {
         int y = 22 + (i*9);
         if(i == _menuIdx) {
-            _display->drawBox(0, y-7, 128, 9);
+            _display->drawRBox(3, y - 7, 122, 9, 3);
             _display->setDrawColor(0);
         } else {
             _display->setDrawColor(1);
         }
         _display->setFont(u8g2_font_4x6_tr);
-        _display->drawStr(4, y, rescueLabels[i]);
+        _display->drawStr(8, y, rescueLabels[i]);
     }
     _display->setDrawColor(1);
     _display->sendBuffer();

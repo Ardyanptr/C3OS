@@ -3,6 +3,8 @@
 #include <U8g2lib.h>
 
 #include "config/config.h"
+#include "desktop.h"
+#include "jello.h"
 #include "esp_task_wdt.h"
 
 // Modal confirmation dialog shared by shutdown, restart and their emergency
@@ -31,8 +33,11 @@ inline DialogChoice confirmDialog(const char* title, const char* line1, const ch
         sDone = true;
     });
 
-    const int BOX_X = 14, BOX_Y = 10, BOX_W = 100, BOX_H = 44, R = 5;
-    const int TITLE_H = 13;
+    const unsigned long openedAt = millis();
+    int lastY = -1;
+    int lastWidth = 0;
+    int lastHeight = 0;
+    unsigned long lastFrame = openedAt;
 
     while (!sDone) {
         esp_task_wdt_reset();
@@ -46,39 +51,25 @@ inline DialogChoice confirmDialog(const char* title, const char* line1, const ch
             sDone = true;
         }
 
-        display.clearBuffer();
-        display.setFontMode(1);
-        display.setBitmapMode(1);
-        display.setDrawColor(1);
-
-        display.drawRFrame(BOX_X, BOX_Y, BOX_W, BOX_H, R);
-        display.drawRBox(BOX_X, BOX_Y, BOX_W, TITLE_H, R);
-        display.drawBox(BOX_X, BOX_Y + TITLE_H - R, BOX_W, R);  // square off the title bar bottom
-
-        // XOR: title text punches through the filled title bar
-        display.setDrawColor(2);
-        display.setFont(u8g2_font_6x10_tr);
-        display.drawStr(BOX_X + (BOX_W - display.getStrWidth(title)) / 2, BOX_Y + 10, title);
-
-        display.setDrawColor(1);
-        display.setFont(u8g2_font_4x6_tr);
-        if (line1) {
-            display.drawStr(BOX_X + (BOX_W - display.getStrWidth(line1)) / 2, BOX_Y + 25, line1);
+        const unsigned long now = millis();
+        if (!sDone && (lastY < 0 || now - lastFrame >= DesktopUI::animationFrameInterval)) {
+            lastFrame = now;
+            const auto pose = DesktopUI::jelloWindow(3, 5, 122, 50, now - openedAt);
+            const int y = min(pose.y, 64 - pose.height);
+            if (y != lastY || pose.width != lastWidth || pose.height != lastHeight) {
+                lastY = y;
+                lastWidth = pose.width;
+                lastHeight = pose.height;
+                display.clearBuffer();
+                DesktopUI::window(display, pose.x, y, pose.width, pose.height, title);
+                display.setFont(u8g2_font_5x7_tr);
+                if (line1) display.drawStr(9, y + 23, line1);
+                if (line2) display.drawStr(9, y + 32, line2);
+                DesktopUI::button(display, 11, y + 36, 44, "OK: Yes", true);
+                DesktopUI::button(display, 62, y + 36, 54, "ACTION: No");
+                display.sendChangedBuffer();
+            }
         }
-        if (line2) {
-            display.drawStr(BOX_X + (BOX_W - display.getStrWidth(line2)) / 2, BOX_Y + 32, line2);
-        }
-
-        const int YES_X = BOX_X + 8, NO_X = BOX_X + 52, BTN_W = 40, BTN_H = 8, BTN_Y = BOX_Y + 34;
-        display.drawRFrame(YES_X, BTN_Y, BTN_W, BTN_H, 3);
-        display.drawRFrame(NO_X, BTN_Y, BTN_W, BTN_H, 3);
-
-        const char* yesLabel = "OK: Yes";
-        const char* noLabel = "ACTION: No";
-        display.drawStr(YES_X + (BTN_W - display.getStrWidth(yesLabel)) / 2, BTN_Y + 6, yesLabel);
-        display.drawStr(NO_X + (BTN_W - display.getStrWidth(noLabel)) / 2, BTN_Y + 6, noLabel);
-
-        display.sendBuffer();
 
         btnOK.tick();
         delay(10);

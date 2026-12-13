@@ -62,8 +62,8 @@ inline void safe_shutdown() {
 }
 
 inline void shutdown_now() {
-    DialogChoice choice = confirmDialog("Shutdown?", "Enters deep sleep - not a full power off",
-                                        "ACTION wakes the device again");
+    DialogChoice choice = confirmDialog("Shutdown?", "Enters deep sleep",
+                                        "ACTION to wake again");
 
     switch (choice) {
         case DialogChoice::CONFIRM:

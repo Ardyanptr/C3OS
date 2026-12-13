@@ -1,3 +1,4 @@
+#include "UI/desktop.h"
 #include "StoreManager.h"
 
 #include <ArduinoJson.h>
@@ -219,18 +220,17 @@ void drawWarning_Store() {
 
 void drawList_Store() {
     display.clearBuffer();
+    DesktopUI::titleBar(display, 0, 0, 128, "C3 App Store");
     display.setFont(u8g2_font_5x7_tr);
-
-    display.drawStr(0, 7, "C3 App Store");
-    display.drawHLine(0, 9, 128);
+    display.setClipWindow(2, 12, 126, 64);
 
     for (int i = 0; i < 4; i++) {
         int idx = offset_Store + i;
         if (idx >= storeItems_Store.size()) break;
 
-        int y = 22 + i * 12;
+        int y = 23 + i * 12;
         if (idx == cursor_Store) {
-            display.drawRBox(0, y - 9, 128, 11, 2);
+            display.drawRBox(3, y - 8, 122, 11, 3);
             display.setDrawColor(0);
         } else {
             display.setDrawColor(1);
@@ -239,6 +239,8 @@ void drawList_Store() {
     }
 
     display.setDrawColor(1);
+    display.setMaxClipWindow();
+    display.setFontMode(0);
     display.sendBuffer();
 }
 
@@ -249,20 +251,13 @@ void drawOverview_Store() {
     display.setFontMode(1);
     display.setBitmapMode(1);
 
-    display.setFont(u8g2_font_6x10_tr);
-    display.drawStr(2, 10, app.name.c_str());
+    DesktopUI::titleBar(display, 0, 0, 128, app.name.c_str());
 
     display.setFont(u8g2_font_4x6_tr);
 
     drawTetBoxWrap(1, 14, 125, 15, app.desc.c_str());
 
-    display.drawRBox(2, 52, 39, 10, 2);
-
-    display.setDrawColor(2);
-    display.setFont(u8g2_font_5x8_tr);
-    display.drawStr(4, 60, "Install");
-
-    display.setDrawColor(1);
+    DesktopUI::button(display, 3, 51, 43, "Install", true);
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(4, 38, "License:");
     display.drawStr(4, 45, "Author:");

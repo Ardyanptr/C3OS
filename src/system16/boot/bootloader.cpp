@@ -5,19 +5,17 @@
 // Static instance for callback access
 BootloaderUI *BootloaderUI::instance = nullptr;
 
-const unsigned char BootloaderUI::arrow_right_bits[] = {0x10, 0x20, 0x7f, 0x20, 0x10};
-
 BootloaderUI::BootloaderUI(U8G2 *disp, OneButton *up, OneButton *down, OneButton *ok)
-    : display(disp), btnUp(up), btnDown(down), btnOK(ok), selectedIndex(0), 
-      cursorCurrentY(12.0f), cursorTargetY(12.0f), menuActive(true), selectionMade(false) {
+    : display(disp), btnUp(up), btnDown(down), btnOK(ok), selectedIndex(0),
+      startTime(0), menuActive(true) {
     instance = this;
 }
 
 BootMode BootloaderUI::showMenu(uint16_t autoBootSeconds) {
     startTime = millis();
-    autoBootSec = autoBootSeconds;
     menuActive = true;
-    selectionMade = false;
+    int shownIndex = -1;
+    unsigned long shownSeconds = 0;
 
     // Attach callbacks
     btnUp->attachClick(onUpClick);
@@ -31,80 +29,56 @@ BootMode BootloaderUI::showMenu(uint16_t autoBootSeconds) {
         btnDown->tick();
         btnOK->tick();
 
-        float elapsed = (float)(millis() - startTime) / 1000.0f;
-        if (elapsed >= autoBootSeconds) {
+        const unsigned long elapsedSeconds = (millis() - startTime) / 1000;
+        if (elapsedSeconds >= autoBootSeconds) {
             menuActive = false;
+        } else {
+            const unsigned long remaining = autoBootSeconds - elapsedSeconds;
+            if (shownIndex != selectedIndex || shownSeconds != remaining) {
+                updateUI(remaining);
+                shownIndex = selectedIndex;
+                shownSeconds = remaining;
+            }
         }
-
-        // Bouncy cursor animation
-        cursorCurrentY += (cursorTargetY - cursorCurrentY) * 0.2f;
-
-        updateUI();
         yield();
     }
 
     return bootModeFromIndex(selectedIndex);
 }
 
-void BootloaderUI::drawStaticUI() {
-    display->setFontMode(1);
-    display->setBitmapMode(1);
-
-    // Main frame
-    display->drawRFrame(2, 9, 124, 33, 3);
-
-    // Title
-    display->setFont(u8g2_font_4x6_tr);
-    display->drawStr(38, 7, "C3 Bootloader");
-
-    // Help text
-    display->drawStr(2, 56, "Up/Down: Navigate");
-    display->drawStr(2, 63, "OK     : Select and Boot");
-
-    // Menu items
-    display->drawStr(13, 17, "C3OS (Stable 1.0)");
-    display->drawStr(13, 23, "C3OS Recovery");
-    display->drawStr(13, 29, "DFU Mode");
-    display->drawStr(13, 35, "RCPM");
-}
-
-void BootloaderUI::drawArrow() {
-    int yPos = (int)cursorCurrentY;
-    display->drawXBM(4, yPos, 7, 5, arrow_right_bits);
-}
-
-void BootloaderUI::drawProgress(float progress) {
-    int width = (int)(124.0f * progress);
-    display->drawBox(2, 49, width, 4);
-}
-
-void BootloaderUI::updateUI() {
+void BootloaderUI::updateUI(unsigned long remaining) {
+    const char* const entries[] = {"C3OS (Stable 1.0)", "C3OS Recovery", "DFU Mode", "RCPM"};
     display->clearBuffer();
-    drawStaticUI();
-    drawArrow();
-    
-    float elapsed = (float)(millis() - startTime) / (autoBootSec * 1000.0f);
-    drawProgress(constrain(1.0f - elapsed, 0.0f, 1.0f));
-    
+    display->setDrawColor(1);
+    display->setFontMode(1);
+    display->setFont(u8g2_font_4x6_tr);
+    display->drawStr(0, 6, "C3OS boot>");
+    for (int i = 0; i < BL_BOOT_COUNT; ++i) {
+        const int y = 14 + i * 8;
+        if (i == selectedIndex) display->drawStr(0, y, ">");
+        display->drawStr(8, y, entries[i]);
+    }
+    char countdown[32];
+    snprintf(countdown, sizeof(countdown), "autoboot in %lu s", remaining);
+    display->drawStr(0, 54, countdown);
+    display->drawStr(0, 63, "UP/DOWN: select  OK: boot");
+    display->setFontMode(0);
     display->sendBuffer();
 }
 
 void BootloaderUI::handleUp() {
     selectedIndex--;
     if (selectedIndex < 0) selectedIndex = BL_BOOT_COUNT - 1;
-    cursorTargetY = 12.0f + (selectedIndex * 6);
     startTime = millis(); // Reset timeout on activity
 }
 
 void BootloaderUI::handleDown() {
     selectedIndex++;
     if (selectedIndex >= BL_BOOT_COUNT) selectedIndex = 0;
-    cursorTargetY = 12.0f + (selectedIndex * 6);
     startTime = millis(); // Reset timeout on activity
 }
 
 void BootloaderUI::handleOk() {
-    selectionMade = true;
     menuActive = false;
 }
 
@@ -120,7 +94,7 @@ void BootloaderUI::onOkClick() {
     if (instance) instance->handleOk();
 }
 
-void BootloaderUI::setSelection(BootMode mode) { selectedIndex = (int)mode; cursorTargetY = 12.0f + (selectedIndex * 6); }
+void BootloaderUI::setSelection(BootMode mode) { selectedIndex = (int)mode; }
 
 BootMode BootloaderUI::bootModeFromIndex(int idx) {
     switch (idx) {

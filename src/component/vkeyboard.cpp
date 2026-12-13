@@ -102,25 +102,19 @@ void VirtualKeyboard::drawKeyboard() {
 void VirtualKeyboard::drawInputBar() {
     // Bold border input box
     u8g2->setDrawColor(1);
-    u8g2->drawBox(0, 0, 128, 12);
+    u8g2->drawRBox(0, 0, 128, 12, 3);
 
     // Input text (inverted)
     u8g2->setDrawColor(0);
     u8g2->setFont(u8g2_font_6x10_tr);
 
     // Scroll input text if too long
-    String displayInput = input;
-    while (displayInput.length() > 0 && (int)(displayInput.length() * 6) > 110) {
-        displayInput = displayInput.substring(1);
-    }
-    u8g2->drawStr(2, 9, displayInput.c_str());
+    const size_t visible = min((size_t)18, (size_t)input.length());
+    const char* tail = input.c_str() + input.length() - visible;
+    u8g2->drawStr(3, 9, tail);
 
-    // Blinking cursor
     if (cursorVisible) {
-        int curX = 2 + displayInput.length() * 6;
-        if (curX < 120) {
-            u8g2->drawBox(curX, 1, 1, 8);
-        }
+        u8g2->drawVLine(3 + visible * 6, 2, 8);
     }
 
     // Mode indicator (top right)

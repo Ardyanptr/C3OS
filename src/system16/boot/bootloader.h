@@ -22,18 +22,10 @@ class BootloaderUI {
     static BootloaderUI *instance;
 
     int selectedIndex;
-    float cursorCurrentY;
-    float cursorTargetY;
     unsigned long startTime;
-    uint16_t autoBootSec;
     bool menuActive;
-    bool selectionMade;
 
-    static const unsigned char arrow_right_bits[];
-    void drawStaticUI();
-    void drawArrow();
-    void drawProgress(float progress);
-    void updateUI();
+    void updateUI(unsigned long remaining);
 
     // Callback wrappers
     static void onUpClick();

@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "LittleFS.h"
+#include "UI/desktop.h"
 #include "config/config.h"
 #include "config/var_declare.h"
 #include "include/ComponentLib.h"
@@ -36,26 +37,17 @@ inline void killCurrentApp() {
 }
 
 inline void drawANROverlay() {
-    display.setDrawColor(0);
-    display.drawBox(0, 0, 128, 64);
-    display.setDrawColor(1);
-
-    display.drawFrame(8, 10, 112, 44);
-
-    display.setFont(u8g2_font_6x10_tf);
-    display.drawStr(16, 24, "Not Responding");
-    display.drawStr(16, 36, appTable[anrApp].name);
-
-    if (anrSelect == 0) display.drawBox(16, 44, 40, 12);
-    if (anrSelect == 1) display.drawBox(72, 44, 40, 12);
-
-    display.setDrawColor(anrSelect == 0 ? 0 : 1);
-    display.drawStr(20, 53, "Wait");
-
-    display.setDrawColor(anrSelect == 1 ? 0 : 1);
-    display.drawStr(76, 53, "Force");
-
-    display.setDrawColor(1);
+    display.clearBuffer();
+    DesktopUI::window(display, 5, 5, 118, 54, "Not Responding");
+    display.setFont(u8g2_font_6x10_tr);
+    if (anrApp >= 0 && anrApp < APP_COUNT) {
+        display.setClipWindow(10, 18, 118, 39);
+        display.drawStr(11, 32, appTable[anrApp].name);
+        display.setMaxClipWindow();
+    }
+    DesktopUI::button(display, 13, 43, 43, "Wait", anrSelect == 0);
+    DesktopUI::button(display, 63, 43, 52, "Force", anrSelect == 1);
+    display.setFontMode(0);
     display.sendBuffer();
 }
 

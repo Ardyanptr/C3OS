@@ -62,7 +62,6 @@ class Settings {
     bool editing = false;
     bool isRunning = false;
 
-    float animCursorY = 0;
     const uint8_t itemHeight = 12;
     static const uint8_t totalItems = 13;
 

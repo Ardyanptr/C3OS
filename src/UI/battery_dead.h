@@ -6,27 +6,14 @@
 
 inline void batteryDead() {
     display.clearBuffer();
-    display.drawXBM(52, 24, 24, 16, image_battery_10_bits);
+    display.setDrawColor(1);
+    display.setFont(u8g2_font_4x6_tr);
+    display.drawStr(0, 7, "power: brownout detected");
+    display.drawStr(0, 14, "power: voltage too low");
+    display.drawStr(0, 28, "OK: emergency shutdown");
+    display.drawStr(0, 35, "OK x2: continue to safe mode");
     display.sendBuffer();
     delay(1500);
-
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-    display.drawXBM(50, 3, 29, 14, image_FaceNopower_bits);
-
-    display.setFont(u8g2_font_5x7_tr);
-    display.drawStr(14, 28, "Power Delivery Error");
-
-    display.setFont(u8g2_font_4x6_tr);
-    display.drawStr(3, 36, "Brownout was detected, consider");
-    display.drawStr(26, 43, "shutdown the device!");
-
-    display.setFont(u8g2_font_5x8_tr);
-    display.drawStr(24, 53, "OK: Eme Shutdown");
-    display.drawStr(32, 61, "OK2: Continue");
-
-    display.sendBuffer();
 
     btnOK.attachClick([]() {
         eme_shutdown_run();
@@ -34,8 +21,8 @@ inline void batteryDead() {
 
     btnOK.attachDoubleClick([]() {
         display.clearBuffer();
-        display.setFont(u8g2_font_5x7_tr);
-        display.drawStr(12, 35, "Running on safe mode!");
+        display.setFont(u8g2_font_4x6_tr);
+        display.drawStr(0, 7, "init: entering safe mode");
         display.sendBuffer();
 
         vTaskDelay(1000 / portTICK_PERIOD_MS);

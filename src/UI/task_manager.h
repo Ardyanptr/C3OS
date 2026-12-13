@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <U8g2lib.h>
+#include "desktop.h"
 #include "component/process_manager.h"
 #include "component/ui_.h"
 
@@ -48,8 +49,10 @@ void showTaskManager() {
         auto& procs = pm.getProcesses();
         if (procs.empty()) {
             display.clearBuffer();
+            DesktopUI::window(display, 6, 8, 116, 48, "Task Manager");
             display.setFont(u8g2_font_6x10_tr);
-            display.drawStr(10, 32, "No Background Apps");
+            display.drawStr(10, 37, "No Background Apps");
+            display.setFontMode(0);
             display.sendBuffer();
             if (millis() % 2000 > 1800) tm_exit = true; 
             vTaskDelay(10);
@@ -60,31 +63,33 @@ void showTaskManager() {
         if (tm_selected >= procs.size()) tm_selected = 0;
 
         display.clearBuffer();
-        display.setFont(u8g2_font_6x10_tr);
-        display.drawStr(0, 10, "Task Manager");
-        display.drawHLine(0, 12, 128);
+        DesktopUI::titleBar(display, 0, 0, 128, "Task Manager");
 
-        for (int i = 0; i < procs.size(); i++) {
-            int y = 25 + i * 12;
-            if (i == tm_selected) {
-                display.drawBox(0, y - 9, 128, 11);
-                display.setDrawColor(0);
-            } else {
-                display.setDrawColor(1);
-            }
-            
-            display.drawStr(2, y, procs[i]->name);
-            
-            // Show RAM (stack water mark as a proxy)
+        constexpr int rows = 3;
+        const int first = max(0, tm_selected - rows + 1);
+        const int end = min((int)procs.size(), first + rows);
+        display.setFont(u8g2_font_5x7_tr);
+        for (int i = first; i < end; ++i) {
+            const int y = 15 + (i - first) * 12;
+            const bool selected = i == tm_selected;
+            if (selected) display.drawRBox(3, y, 122, 11, 3);
+            display.setDrawColor(selected ? 0 : 1);
+
+            DesktopUI::icon(display, 7, y + 2, DesktopUI::Icon::Grid);
+            display.setClipWindow(17, y, 80, y + 11);
+            display.drawStr(18, y + 8, procs[i]->name);
+            display.setMaxClipWindow();
+
             char ramBuf[16];
-            UBaseType_t watermark = uxTaskGetStackHighWaterMark(procs[i]->handle);
-            sprintf(ramBuf, "%u", watermark);
-            display.drawStr(100, y, ramBuf);
-            
+            const UBaseType_t watermark = uxTaskGetStackHighWaterMark(procs[i]->handle);
+            snprintf(ramBuf, sizeof(ramBuf), "%u", (unsigned)watermark);
+            display.drawStr(121 - display.getStrWidth(ramBuf), y + 8, ramBuf);
             display.setDrawColor(1);
         }
 
-        display.drawStr(0, 64, "OK: Switch  ACT: Kill");
+        display.drawHLine(4, 52, 120);
+        display.drawStr(5, 62, "OK: Switch  ACT: Kill");
+        display.setFontMode(0);
         display.sendBuffer();
         vTaskDelay(10);
     }

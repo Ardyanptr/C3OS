@@ -1,3 +1,4 @@
+#include "UI/desktop.h"
 #include "Timer.h"
 
 #include "esp_task_wdt.h"
@@ -98,8 +99,10 @@ void runTimerApp() {
         if (offsetM > 0) offsetM = (offsetM * 0.7);
         if (offsetS > 0) offsetS = (offsetS * 0.7);
 
+        DesktopUI::window(display, 2, 1, 124, 62, "Timer");
+        display.setClipWindow(6, 14, 122, 44);
         display.setFont(u8g2_font_logisoso24_tn);
-        char buf[3];
+        char buf[4];
 
         sprintf(buf, "%02d", m);
         display.drawStr(25, 40 + offsetM, buf);
@@ -109,22 +112,21 @@ void runTimerApp() {
         sprintf(buf, "%02d", s);
         display.drawStr(75, 40 + offsetS, buf);
 
+        display.setMaxClipWindow();
+        display.setFont(u8g2_font_5x7_tr);
         if (currentState == RUNNING) {
             float targetP = (float)timerGetRemain() / timerGetTotal();
             visualProgress = visualProgress + (targetP - visualProgress) * 0.1f;
 
-            display.setDrawColor(1);
-            display.drawBox(10, 50, (int)(108 * visualProgress), 2);
-            display.drawBox(10, 50, 2, 4);
-            display.drawBox(116, 50, 2, 4);
+            display.drawRFrame(9, 49, 110, 7, 3);
+            const int width = constrain((int)(104 * visualProgress), 0, 104);
+            if (width > 0) display.drawBox(12, 51, width, 3);
+        } else if (currentState == SETTING) {
+            display.drawStr(14, 55, "UP/DN +/-   OK Start");
         }
 
-        if (currentState == SETTING) {
-            display.setFont(u8g2_font_4x6_tf);
-            display.drawHLine(30, 15, 68);
-        }
-
-        display.sendBuffer();
+        display.setFontMode(0);
+        display.sendChangedBuffer();
         yield();
         delay(16);
         vTaskDelay(1);

@@ -1,4 +1,5 @@
 #include "Stopwatch.h"
+#include "UI/desktop.h"
 #include <esp_task_wdt.h>
 
 bool onStopwatchRunning = true;
@@ -17,22 +18,20 @@ void drawStopwatch(unsigned long timeMillis) {
     unsigned int seconds = (timeMillis % 60000) / 1000;
     unsigned int milliseconds = timeMillis % 1000;
 
-    char timeStr[10];
-    sprintf(timeStr, "%02u:%02u:%03u", minutes, seconds, milliseconds);
+    char timeStr[20];
+    snprintf(timeStr, sizeof(timeStr), "%02u:%02u:%03u", minutes, seconds, milliseconds);
 
     display.clearBuffer();
-    display.setFontMode(1);
-    display.setFont(u8g2_font_5x8_tr);
-    display.drawStr(42, 23, "Stopwatch");
+    DesktopUI::window(display, 3, 2, 122, 60, "Stopwatch");
+    display.setFont(u8g2_font_6x13_tr);
+    display.drawStr((128 - display.getStrWidth(timeStr)) / 2, 37, timeStr);
 
-    display.setFont(u8g2_font_6x13O_tr);
-    display.drawStr(37, 39, timeStr);
-
-    display.setFont(u8g2_font_5x7_tr);
-    display.drawStr(1, 62, "[OK] Start");
-    display.drawStr(77, 62, "[ACT] Exit");
-
-    display.sendBuffer();
+    const char* action = stState == IDLE ? "OK: Start" :
+                         stState == RUNNING ? "OK: Pause" : "OK: Resume";
+    DesktopUI::button(display, 8, 46, 55, action, true);
+    DesktopUI::button(display, 67, 46, 53, "ACT: Exit");
+    display.setFontMode(0);
+    display.sendChangedBuffer();
 }
 
 // Input

@@ -1,3 +1,4 @@
+#include "UI/desktop.h"
 #include "Settings.h"
 
 #include <WiFi.h>
@@ -257,34 +258,27 @@ void Settings::apply() {
 void Settings::draw() {
     display.clearBuffer();
 
-    float targetCursorY = cursor * itemHeight;
-    animCursorY += (targetCursorY - animCursorY) * 0.3f;
+    constexpr int visibleItems = 4;
+    static float scrollY = 0.0f;
+    const int target = max(0, cursor - visibleItems + 1) * itemHeight;
+    if (abs(target - scrollY) > visibleItems * itemHeight) scrollY = target;
+    scrollY += (target - scrollY) * 0.3f;
 
-    static float scrollY = 0;
-    float targetScrollY = 0;
-    const uint8_t visibleItems = 5;
-    if (cursor >= visibleItems) {
-        targetScrollY = (cursor - (visibleItems - 1)) * itemHeight;
-    }
-    float maxScroll = max(0, (totalItems * itemHeight) - 64);
-    targetScrollY = min(targetScrollY, (float)maxScroll);
-    scrollY += (targetScrollY - scrollY) * 0.2f;
-
+    DesktopUI::titleBar(display, 0, 0, 128, "Settings");
+    display.setClipWindow(2, 13, 126, 62);
     const char* labels[] = {"Bluetooth",  "WiFi Status", "TX Power",  "Brightness", "Sleep",      "AOD Wake",
                             "Mem Fusion", "CPU Freq",    "Game Mode", "Fastboot",   "Proximity",  "Find My",
                             "Super Saver"};
 
-    display.setDrawColor(1);
-    display.drawRBox(0, (int)(animCursorY - scrollY) + 1, 128, 12, 2);
+    display.setFont(u8g2_font_6x10_tr);
+    for (uint8_t i = 0; i < totalItems; ++i) {
+        const int yPos = 23 + i * itemHeight - (int)roundf(scrollY);
+        if (yPos < 13 || yPos > 70) continue;
 
-    for (uint8_t i = 0; i < totalItems; i++) {
-        int yPos = 11 + (i * itemHeight) - (int)scrollY;
-
-        if (yPos < -10 || yPos > 74) continue;
-
+        display.setDrawColor(1);
+        if (i == cursor) display.drawRBox(3, yPos - 9, 122, 12, 3);
         display.setDrawColor(i == cursor ? 0 : 1);
-        display.setFont(u8g2_font_6x10_tf);
-        display.drawStr(5, yPos, labels[i]);
+        display.drawStr(7, yPos, labels[i]);
 
         char buf[20];
         if (i == 0)
@@ -328,7 +322,10 @@ void Settings::draw() {
             display.drawStr(123 - display.getStrWidth(buf), yPos, buf);
         }
     }
-    display.sendBuffer();
+    display.setMaxClipWindow();
+    display.setDrawColor(1);
+    display.setFontMode(0);
+    display.sendChangedBuffer();
 }
 
 void Settings::handleInput() {

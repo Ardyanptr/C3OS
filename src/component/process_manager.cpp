@@ -7,9 +7,8 @@ static void appTaskWrapper(void* param) {
     
     Serial.printf("[PROC] Starting %s (ID: %d)\n", app.name, proc->id);
     
-    // Ensure display is cleared before app starts
+    // Start with a clean canvas while the launch window stays on the OLED.
     display.clearBuffer();
-    display.sendBuffer();
     
     app.entry();
     
@@ -139,10 +138,38 @@ static bool isCurrentTaskForeground() {
 void C3OSDisplay::sendBuffer() {
     if (isCurrentTaskForeground()) {
         if (xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-            U8G2_SSD1315_128X64_NONAME_F_HW_I2C::sendBuffer();
+            lastFrameValid = false;
+            U8G2::sendBuffer();
             xSemaphoreGive(i2cMutex);
         }
     }
+}
+
+void C3OSDisplay::sendChangedBuffer(bool forceFull) {
+    if (!isCurrentTaskForeground() ||
+        xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+
+    const uint8_t* frame = getBufferPtr();
+    if (forceFull || !lastFrameValid) {
+        U8G2::sendBuffer();
+    } else {
+        // At R0, each SSD1315 tile is eight contiguous bytes in the framebuffer.
+        for (uint8_t row = 0; row < tileRows; ++row) {
+            int first = tileColumns;
+            int last = -1;
+            for (uint8_t col = 0; col < tileColumns; ++col) {
+                const unsigned offset = (row * tileColumns + col) * 8;
+                if (memcmp(frame + offset, lastFrame + offset, 8) != 0) {
+                    if (first == tileColumns) first = col;
+                    last = col;
+                }
+            }
+            if (last >= first) updateDisplayArea(first, row, last - first + 1, 1);
+        }
+    }
+    memcpy(lastFrame, frame, sizeof(lastFrame));
+    lastFrameValid = true;
+    xSemaphoreGive(i2cMutex);
 }
 
 void C3OSDisplay::clearBuffer() {

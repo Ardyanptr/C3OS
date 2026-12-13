@@ -1,3 +1,4 @@
+#include "UI/desktop.h"
 #include "FileManager.h"
 
 #include <LittleFS.h>
@@ -11,15 +12,6 @@
 
 Chip8 myChip8;
 
-static const unsigned char icon_folder[] PROGMEM = {
-    0xfe, 0x07, 0x01, 0x08, 0x01, 0x08, 0xff, 0xff, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80,
-    0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0xff, 0xff, 0x00, 0x00};
-static const unsigned char icon_file[] PROGMEM = {
-    0xfc, 0x3f, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20,
-    0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0x04, 0x20, 0xfc, 0x3f, 0x00, 0x00};
-static const unsigned char icon_drive[] PROGMEM = {
-    0xff, 0xff, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0xff, 0xff,
-    0xff, 0xff, 0x01, 0x80, 0x21, 0x84, 0x01, 0x80, 0x01, 0x80, 0x01, 0x80, 0xff, 0xff, 0x00, 0x00};
 
 struct FileItem {
     char   name[64];
@@ -193,15 +185,11 @@ static void onAction() {
 static void drawUI() {
     display.clearBuffer();
 
+    const char* title = currentPath;
+    if (fmMode == MODE_DRIVES) title = "Select Drive";
+    if (fmMode == MODE_ESP8266_FILES) title = "ESP8266 Storage";
+    DesktopUI::titleBar(display, 0, 0, 128, title);
     display.setFont(u8g2_font_5x7_tr);
-    if (fmMode == MODE_DRIVES) {
-        display.drawStr(2, 8, "Select Drive");
-    } else if (fmMode == MODE_ESP8266_FILES) {
-        display.drawStr(2, 8, "ESP8266 Storage");
-    } else {
-        display.drawStr(2, 8, currentPath);
-    }
-    display.drawHLine(0, 10, 128);
 
     int scrollOffset = 0;
     if (cursor >= VISIBLE_LINES) scrollOffset = cursor - VISIBLE_LINES + 1;
@@ -210,32 +198,26 @@ static void drawUI() {
         int idx = scrollOffset + i;
         if (idx >= itemCount) break;
 
-        int y = 21 + i * LINE_H;
+        int y = 22 + i * LINE_H;
         bool selected = (idx == cursor);
 
         if (selected) {
-            display.drawBox(0, y - 9, 128, LINE_H - 1);
+            display.drawRBox(3, y - 8, 121, LINE_H - 1, 3);
             display.setDrawColor(0);
         } else {
             display.setDrawColor(1);
         }
 
-        const unsigned char* ico;
-        if (fmMode == MODE_DRIVES) {
-            ico = icon_drive;
-        } else if (fmMode == MODE_ESP8266_FILES) {
-            ico = icon_file;
-        } else if (idx == 0 && strcmp(currentPath, "/") != 0 && fileList[idx].isDir && strcmp(fileList[idx].name, "..") == 0) {
-            ico = icon_folder;
-        } else {
-            ico = fileList[idx].isDir ? icon_folder : icon_file;
-        }
-        display.drawXBMP(2, y - 7, 16, 16, ico);
+        using DesktopUI::Icon;
+        const Icon ico = fmMode == MODE_DRIVES ? Icon::Grid :
+                         fileList[idx].isDir ? Icon::Folder : Icon::Text;
+        DesktopUI::icon(display, 7, y - 6, ico);
+        const bool showSize = !selected && !fileList[idx].isDir;
+        display.setClipWindow(18, y - 8, showSize ? 87 : 122, y + 3);
+        display.drawStr(18, y, fileList[idx].name);
+        display.setMaxClipWindow();
 
-        display.setFont(u8g2_font_4x6_tr);
-        display.drawStr(20, y, fileList[idx].name);
-
-        if (!selected && !fileList[idx].isDir) {
+        if (showSize) {
             char sz[16];
             if (fileList[idx].size > 1024) {
                 snprintf(sz, sizeof(sz), "%uKB", (unsigned int)(fileList[idx].size / 1024));
@@ -251,14 +233,14 @@ static void drawUI() {
     }
 
     if (itemCount > VISIBLE_LINES) {
-        int barH = (VISIBLE_LINES * 44) / itemCount;
-        int divisor = itemCount - VISIBLE_LINES;
-        int barY = 12 + (scrollOffset * 44) / (divisor > 0 ? divisor : 1);
-        display.drawBox(126, barY, 2, barH);
+        const int barH = max(2, VISIBLE_LINES * 45 / itemCount);
+        const int barY = 13 + scrollOffset * (45 - barH) / (itemCount - VISIBLE_LINES);
+        display.drawVLine(126, barY, barH);
     }
 
     display.setFont(u8g2_font_4x6_tr);
-    display.drawStr(2, 63, "OK=Open  ACT=Back");
+    display.drawStr(5, 63, "OK: Open  ACT: Back");
+    display.setFontMode(0);
     display.sendBuffer();
 }
 

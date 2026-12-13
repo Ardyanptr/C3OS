@@ -2,6 +2,7 @@
 #include <math.h>
 
 #include "aod_environment.h"
+#include "desktop.h"
 
 #include "app/Essential/Timer.h"
 #include "component/service.h"
@@ -262,7 +263,6 @@ inline void showLockscreen(bool isWake) {
     bool okWasLow = (digitalRead(BUTTON_OK) == LOW);
     bool actWasLow = (digitalRead(BUTTON_ACTION) == LOW);
 
-    bool firstFrame = true;
     while (true) {
         esp_task_wdt_reset();
         appHeartBeat();
@@ -299,6 +299,7 @@ inline void showLockscreen(bool isWake) {
         display.setBitmapMode(1);
         display.setDrawColor(1);
         
+        DesktopUI::titleBar(display, 0, 0, 128, "Unlock");
         int drawY_Icon = (int)curIconY + (int)masterYOffset;
         display.drawXBM(58 + offsetX, drawY_Icon, 13, 16, image_user_bits);
 
@@ -310,29 +311,22 @@ inline void showLockscreen(bool isWake) {
         display.setFont(u8g2_font_5x8_tf);
         display.setDrawColor(0);
 
-        String passStr = "";
-        for (int i = 0; i < CODE_LEN; i++) {
-            if (i < idx)
-                passStr += "* ";
-            else if (i == idx) {
-                passStr += String(curVal);
-                passStr += " ";
-            } else
-                passStr += "- ";
+        char passStr[CODE_LEN * 2] = {};
+        for (int i = 0; i < CODE_LEN; ++i) {
+            passStr[i * 2] = i < idx ? '*' : i == idx ? '0' + curVal : '-';
+            if (i + 1 < CODE_LEN) passStr[i * 2 + 1] = ' ';
         }
-        passStr.trim();
 
-        int strW = display.getStrWidth(passStr.c_str());
-        display.drawStr(64 - strW / 2 + offsetX, drawY + 8, passStr.c_str());
+        const int strW = display.getStrWidth(passStr);
+        display.drawStr(64 - strW / 2 + offsetX, drawY + 8, passStr);
 
         display.setDrawColor(1);
 
-        if (firstFrame) {
-            UX::TransitionEffects::fadeIn();
-            firstFrame = false;
-        }
+        display.setFont(u8g2_font_5x7_tr);
+        display.drawStr(26, 62, "UP/DN  OK  ACT");
+        display.setFontMode(0);
 
-        display.sendBuffer();
+        display.sendChangedBuffer();
 
         if (idx >= CODE_LEN && !isShaking) {
             bool ok = true;
@@ -412,15 +406,7 @@ inline void showLockscreen(bool isWake) {
     // Check for sudden power loss / crash
     StateManager::SystemState state;
     if (StateManager::loadState(state) && state.dirtyFlag == 1) {
-        display.setFont(u8g2_font_6x10_tr);
-        display.drawStr(44, 25, "Sudden Loss");
-
-        display.setFont(u8g2_font_5x7_tr);
-        display.drawStr(44, 34, "Restore session?");
-
         int choice = 0; // 0=YES, 1=NO
-        float selectAnim = (float)choice;
-        float selectAnimTarget = (float)choice;
 
         bool upPrev = (digitalRead(BUTTON_UP) != LOW);
         bool downPrev = (digitalRead(BUTTON_DOWN) != LOW);
@@ -436,11 +422,6 @@ inline void showLockscreen(bool isWake) {
             esp_task_wdt_reset();
             appHeartBeat();
 
-            display.setFont(u8g2_font_6x10_tr);
-            display.drawStr(44, 25, "Sudden Loss");
-            display.setFont(u8g2_font_5x7_tr);
-            display.drawStr(44, 34, "Restore session?");
-
             uint32_t now = millis();
 
             bool upNow = (digitalRead(BUTTON_UP) != LOW);
@@ -454,7 +435,6 @@ inline void showLockscreen(bool isWake) {
 
             if (upPressed || downPressed) {
                 choice ^= 1;
-                selectAnimTarget = (float)choice;
             }
 
             if (okPressed) {
@@ -474,7 +454,6 @@ inline void showLockscreen(bool isWake) {
 
             if (now - lastUiDraw >= uiFrameIntervalMs) {
                 lastUiDraw = now;
-                selectAnim += (selectAnimTarget - selectAnim) * 0.35f;
 
                 // Warning animation frame update
                 if (now - lastAnimFrame >= animFrameIntervalMs) {
@@ -484,38 +463,14 @@ inline void showLockscreen(bool isWake) {
 
                 display.clearBuffer();
 
-                // Redraw static text
-                display.setFont(u8g2_font_6x10_tr);
-                display.drawStr(44, 25, "Sudden Loss");
+                DesktopUI::window(display, 3, 4, 122, 56, "Sudden Loss");
+                display.drawXBMP(7, 19, 32, 32,
+                                 animation_warning_blink_32_32_28f_frames[animation_warning_blink_32_32_28f_frame]);
                 display.setFont(u8g2_font_5x7_tr);
-                display.drawStr(44, 34, "Restore session?");
-
-                // Draw Warning Animation
-                display.setDrawColor(0);
-                display.drawBox(5, 18, 32, 32);
-                display.setDrawColor(1);
-                display.drawXBMP(5, 18, 32, 32, animation_warning_blink_32_32_28f_frames[animation_warning_blink_32_32_28f_frame]);
-
-                // Selection UI
-                display.setDrawColor(1);
-                display.drawRFrame(44, 39, 30, 10, 2);
-                display.drawRFrame(79, 39, 30, 10, 2);
-
-                int selectX = 44 + (int)(selectAnim * 35.0f);
-
-                if (selectAnim < 0.5f) {
-                    display.drawRBox(selectX, 39, 30, 10, 2);
-                    display.setDrawColor(0);
-                    display.drawStr(51, 47, "Yes");
-                    display.setDrawColor(1);
-                    display.drawStr(90, 47, "No");
-                } else {
-                    display.drawRBox(selectX, 39, 30, 10, 2);
-                    display.setDrawColor(1);
-                    display.drawStr(51, 47, "Yes");
-                    display.setDrawColor(0);
-                    display.drawStr(90, 47, "No");
-                }
+                display.drawStr(42, 32, "Restore session?");
+                DesktopUI::button(display, 43, 41, 33, "Yes", choice == 0);
+                DesktopUI::button(display, 81, 41, 33, "No", choice == 1);
+                display.setFontMode(0);
                 display.sendBuffer();
             }
 

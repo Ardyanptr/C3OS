@@ -28,6 +28,8 @@
 #include <rom/rtc.h>
 #include <vector>
 
+#include "UI/desktop.h"
+#include "UI/jello.h"
 #include "UI/floater.h"
 #include "app/Essential/Settings.h"
 #include "component/liveness.h"
@@ -149,19 +151,38 @@ unsigned long scrollStartTime = 0;
 int SCROLL_DURATION = sysConfig.scroll_duration;
 
 int menuIndex = 0;
-int menuScrollOffset = 0;
+float menuScrollOffset = 0;
 int targetScrollOffset = 0;
 
 bool isScrolling = false;
+static bool menuFocusAnimating = false;
+static unsigned long menuFocusStart = 0;
 bool isGUIActive = true;
 
-float menuYOffset = 0.0f;
 bool menuEntranceRequested = false;
-bool skipButtonInit = false;
 
 // --- Menu rendering state --------------------------------------------------
-float currentBoxY = 0;
-const int ITEM_HEIGHT = 16;
+constexpr int MENU_TOP = 10;
+constexpr int MENU_ROW_HEIGHT = 13;
+constexpr int MENU_MAX_ROWS = 3;
+
+static int menuVisibleRows() {
+    const int configured = sysConfig.draw_count;
+    return configured > 0 ? min(configured, MENU_MAX_ROWS) : MENU_MAX_ROWS;
+}
+
+using DesktopUI::Icon;
+static constexpr Icon menuIcons[] = {
+    Icon::Network, Icon::Network, Icon::Settings, Icon::Settings, Icon::Network,
+    Icon::Network, Icon::Network, Icon::Game, Icon::Network, Icon::Tool,
+    Icon::Game, Icon::Network, Icon::Network, Icon::Tool, Icon::Game,
+    Icon::Settings, Icon::Tool, Icon::Text, Icon::Chart, Icon::Clock,
+    Icon::Chart, Icon::Game, Icon::Game, Icon::Terminal, Icon::Chart,
+    Icon::Terminal, Icon::Game, Icon::Folder, Icon::Folder, Icon::Clock,
+    Icon::Tool, Icon::Chart, Icon::Grid, Icon::Text
+};
+static_assert(sizeof(menuIcons) / sizeof(menuIcons[0]) == menuCount,
+              "Each launcher entry needs an icon");
 
 // --- Reserved state (declared but not read anywhere yet) -------------------
 static unsigned long lastTick = 0;
@@ -376,128 +397,120 @@ void runGameClient_DOOM() {
 // 7. Menu rendering
 // ---------------------------------------------------------------------------
 
-// Draws the visible slice of the menu for the given (possibly fractional)
-// scroll offset, plus the highlighted selection box.
-void drawMenuItemsWithOffset(float scrollOffset) {
-    SCROLL_DURATION = sysConfig.scroll_duration;
-    const int textOffsetY = sysConfig.text_offset_y;
-    const int drawCount = sysConfig.draw_count;
+static float menuOffsetAt(unsigned long now) {
+    const float progress = min(1.0f, (now - scrollStartTime) / (float)SCROLL_DURATION);
+    return menuScrollOffset + (targetScrollOffset - menuScrollOffset) * easeOutCubic(progress);
+}
 
-    int intOffset = (int)floor(scrollOffset);
-    float fractionalOffset = scrollOffset - (float)intOffset;
-
-    float targetBoxY = (menuIndex - scrollOffset) * ITEM_HEIGHT;
-
-    int UI_OFFSET_Y = 10 + (int)menuYOffset;
-
-    if (isScrolling) {
-        currentBoxY += (targetBoxY - currentBoxY) * 0.4f;
-    } else {
-        currentBoxY = targetBoxY;
+static void drawMenuItemsWithOffset(float offset, int focusInset) {
+    const int rows = menuVisibleRows();
+    const int textBaseline = sysConfig.text_offset_y > 0 ? constrain(sysConfig.text_offset_y - 2, 8, 11) : 10;
+    display.setClipWindow(2, MENU_TOP, 126, MENU_TOP + rows * MENU_ROW_HEIGHT);
+    display.setFont(u8g2_font_6x10_tr);
+    const int first = max(0, (int)offset);
+    const int end = min(menuCount, first + rows + 1);
+    for (int index = first; index < end; ++index) {
+        const int y = MENU_TOP + (int)roundf((index - offset) * MENU_ROW_HEIGHT);
+        const bool selected = index == menuIndex;
+        display.setDrawColor(1);
+        if (selected) display.drawRBox(3 + focusInset, y, 122 - 2 * focusInset, MENU_ROW_HEIGHT, 3);
+        display.setDrawColor(selected ? 0 : 1);
+        DesktopUI::icon(display, 7, y + 3, menuIcons[index]);
+        display.drawStr(20, y + textBaseline, menuItems[index]);
+        if (selected) {
+            display.drawLine(116, y + 4, 118, y + 6);
+            display.drawLine(118, y + 6, 116, y + 8);
+        }
     }
-
+    display.setMaxClipWindow();
     display.setDrawColor(1);
-    display.drawRBox(0, (int)currentBoxY + UI_OFFSET_Y, 128, ITEM_HEIGHT, 3);
+}
 
-    if (systemUIActive) Liveness::Effects::drawFocusPulse(display, (int)currentBoxY + UI_OFFSET_Y, ITEM_HEIGHT);
-
-    const int baseTextX = 4;
-
-    for (int i = 0; i < drawCount; i++) {
-        int itemIndex = i + intOffset;
-        if (itemIndex < 0 || itemIndex >= menuCount) continue;
-
-        int yPos = (int)((i * ITEM_HEIGHT) - (fractionalOffset * ITEM_HEIGHT)) + UI_OFFSET_Y;
-        if (yPos < -ITEM_HEIGHT + UI_OFFSET_Y || yPos > 64) continue;
-
-        bool focused = (itemIndex == menuIndex);
-
-        display.setDrawColor(focused ? 0 : 1);
-
-        int textX = baseTextX + (focused ? 6 : 0);
-        display.drawStr(textX, yPos + textOffsetY, menuItems[itemIndex]);
+static void drawDock(int lift, int stretch) {
+    constexpr int slots = 5;
+    const int first = constrain(menuIndex - slots / 2, 0, menuCount - slots);
+    display.drawRFrame(27, 50, 74, 14, 4);
+    for (int slot = 0; slot < slots; ++slot) {
+        const int index = first + slot;
+        const int x = 31 + slot * 14;
+        const bool selected = index == menuIndex;
+        const int y = 52 + (selected ? lift : 0);
+        if (selected) display.drawRBox(x - stretch, y, 10 + 2 * stretch, 10, 2);
+        display.setDrawColor(selected ? 0 : 1);
+        DesktopUI::icon(display, x + 2, y + 1, menuIcons[index]);
+        display.setDrawColor(1);
     }
 }
 
-// Renders one full menu frame: selection box, items, status bar, notifications.
-void drawMenu() {
+static void renderMenu(bool entering) {
     appRunning = false;
     currentApp = -1;
     anrActive = sysConfig.anr_active;
     systemUIActive = sysConfig.system_ui_active;
 
+    if (entering) menuFocusAnimating = false;
     if (menuEntranceRequested) {
-        // Instant menu appearance - no slow animation
-        menuYOffset = 0.0f;
         menuEntranceRequested = false;
-        // Restore contrast to normal immediately
+        menuFocusStart = millis();
+        menuFocusAnimating = true;
         display.setContrast(Settings::instance->get().oledContrast);
     }
-
-    // Fast return to menu position
-    if (abs(menuYOffset) > 0.1f) {
-        menuYOffset += (0.0f - menuYOffset) * 0.5f;
-    }
-
-    display.setFont(u8g2_font_7x14_tr);
-    display.clearBuffer();
-
-    if (!skipButtonInit) initMenuButton();
-
-    float currentOffset;
-    if (isScrolling) {
-        unsigned long currentTime = millis();
-        float progress = (currentTime - scrollStartTime) / (float)SCROLL_DURATION;
-
-        if (progress >= 1.0f) {
-            menuScrollOffset = targetScrollOffset;
+    if (entering) {
+        initMenuButton();
+        const int rows = menuVisibleRows();
+        if (menuIndex < targetScrollOffset || menuIndex >= targetScrollOffset + rows) {
+            targetScrollOffset = constrain(menuIndex - rows + 1, 0, menuCount - rows);
             isScrolling = false;
-            currentOffset = menuScrollOffset;
-        } else {
-            float easedProgress = easeOutBack(progress);
-            currentOffset =
-                menuScrollOffset + ((float)targetScrollOffset - menuScrollOffset) * easedProgress;
         }
-    } else {
-        currentOffset = (float)targetScrollOffset;
-        menuScrollOffset = targetScrollOffset;
     }
 
-    drawMenuItemsWithOffset(currentOffset);
-
-    if (systemUIActive) {
-        Liveness::StatusBar::draw(display);
-        Liveness::Notifications::draw(display);
+    const unsigned long now = millis();
+    if (isScrolling && now - scrollStartTime >= (unsigned long)SCROLL_DURATION) {
+        isScrolling = false;
     }
+    const float offset = isScrolling ? menuOffsetAt(now) : targetScrollOffset;
+    if (!isScrolling) menuScrollOffset = targetScrollOffset;
 
+    display.clearBuffer();
+    display.setFontMode(1);
     display.setDrawColor(1);
-    display.sendBuffer();
+    Liveness::StatusBar::draw(display, systemUIActive);
+    const unsigned long focusElapsed = menuFocusAnimating ? now - menuFocusStart : DesktopUI::jelloDuration;
+    static constexpr int8_t focusInsets[] = {2, 3, -1, 1, 0, 0};
+    static constexpr int8_t dockLift[] = {0, -1, 1, -1, 0, 0};
+    static constexpr int8_t dockStretch[] = {0, -1, 1, 0, 0, 0};
+    drawMenuItemsWithOffset(offset, DesktopUI::jelloOffset(focusElapsed, focusInsets));
+    drawDock(DesktopUI::jelloOffset(focusElapsed, dockLift),
+             DesktopUI::jelloOffset(focusElapsed, dockStretch));
+    if (focusElapsed >= DesktopUI::jelloDuration) menuFocusAnimating = false;
+    if (systemUIActive) Liveness::Notifications::draw(display);
+    display.setFontMode(0);
+    display.sendChangedBuffer(entering);
 }
 
-// Keeps the selected item inside the 3-row viewport and starts a scroll animation.
+void drawMenu() {
+    renderMenu(true);
+}
+
 void updateScroll() {
-    const int visibleItemsCount = 3;
-    int newScrollOffset = targetScrollOffset;
+    menuFocusStart = millis();
+    menuFocusAnimating = true;
+    const int rows = menuVisibleRows();
+    int newOffset = targetScrollOffset;
+    if (menuIndex < newOffset) newOffset = menuIndex;
+    if (menuIndex >= newOffset + rows) newOffset = menuIndex - rows + 1;
 
-    if (menuIndex < newScrollOffset) {
-        newScrollOffset = menuIndex;
-    } else if (menuIndex >= newScrollOffset + visibleItemsCount) {
-        newScrollOffset = menuIndex - visibleItemsCount + 1;
-    }
-
-    if (newScrollOffset != targetScrollOffset) {
-        if (isScrolling) {
-            float progress = (millis() - scrollStartTime) / (float)SCROLL_DURATION;
-            if (progress > 1.0f) progress = 1.0f;
-            menuScrollOffset = menuScrollOffset + ((float)targetScrollOffset - menuScrollOffset) *
-                                                      easeOutCubic(progress);
-        } else {
-            menuScrollOffset = targetScrollOffset;
-        }
-
-        targetScrollOffset = newScrollOffset;
+    if (abs(newOffset - targetScrollOffset) > MENU_MAX_ROWS) {
+        targetScrollOffset = newOffset;
+        menuScrollOffset = newOffset;
+        isScrolling = false;
+    } else if (newOffset != targetScrollOffset) {
+        const unsigned long now = millis();
+        menuScrollOffset = isScrolling ? menuOffsetAt(now) : targetScrollOffset;
+        targetScrollOffset = newOffset;
+        scrollStartTime = now;
+        SCROLL_DURATION = constrain(sysConfig.scroll_duration, 1, 1000);
         isScrolling = true;
-        scrollStartTime = millis();
     }
 }
 
@@ -505,36 +518,24 @@ void updateScroll() {
 // 8. App launch animation + launcher
 // ---------------------------------------------------------------------------
 
-// Fades the screen out, shows the app name centered, then fades back in.
-static void animateLaunch(const char* name) {
-    for (int i = Settings::instance->get().oledContrast; i >= 0; i -= 15) {
-        display.setContrast(i);
-        delay(10);
+// Draw only the changing OLED tiles while the window settles into place.
+static void animateLaunch(int index) {
+    const unsigned long start = millis();
+    for (;;) {
+        const unsigned long elapsed = millis() - start;
+        const auto pose = DesktopUI::jelloWindow(8, 15, 112, 35, elapsed);
+        display.clearBuffer();
+        display.setDrawColor(1);
+        Liveness::StatusBar::draw(display, systemUIActive);
+        DesktopUI::window(display, pose.x, pose.y, pose.width, pose.height, "Opening");
+        DesktopUI::icon(display, 16, pose.y + 19, menuIcons[index]);
+        display.setFont(u8g2_font_6x10_tr);
+        display.drawStr(24, pose.y + 26, menuItems[index]);
+        display.setFontMode(0);
+        display.sendChangedBuffer();
         esp_task_wdt_reset();
-    }
-
-    display.clearBuffer();
-    display.setFont(u8g2_font_7x14_tr);
-
-    int width = display.getStrWidth(name);
-
-    display.drawStr((128 - width) / 2, 35, name);
-    display.sendBuffer();
-
-    for (int i = 0; i <= Settings::instance->get().oledContrast; i += 15) {
-        display.setContrast(i);
-        delay(10);
-        esp_task_wdt_reset();
-    }
-
-    delay(300);
-}
-
-static void animateExit(const char* name) {
-    for (int i = Settings::instance->get().oledContrast; i >= 0; i -= 15) {
-        display.setContrast(i);
-        delay(10);
-        esp_task_wdt_reset();
+        if (elapsed >= DesktopUI::jelloDuration) break;
+        delay(DesktopUI::animationFrameInterval);
     }
 }
 
@@ -549,14 +550,13 @@ void runApp(int index) {
     if (ESP.getFreeHeap() < app.minHeap) return;
 
     StateManager::saveState(menuIndex, index, true);
-    animateLaunch(app.name);
+    animateLaunch(index);
 
     Liveness::Notifications::show("Launching: " + String(app.name));
 
     int pid = ProcessManager::instance().launchApp(index);
     if (pid == -1) {
         Liveness::Notifications::show("Launch Failed");
-        animateExit(app.name);
         drawMenu();
         return;
     }
@@ -588,10 +588,7 @@ void runApp(int index) {
     currentApp = -1;
 
     detachCallback();
-    animateExit(app.name);
 
-    // Reset menu state for a smooth entrance
-    menuYOffset = 0.0f;
     menuEntranceRequested = true;
     drawMenu();
 }
@@ -618,22 +615,16 @@ void showActionGUI() {
         drawMenu();
     });
 
+    display.clearBuffer();
+    DesktopUI::window(display, 6, 3, 116, 58, "Power");
+    display.setFont(u8g2_font_5x7_tr);
+    display.drawStr(12, 25, "ACT x1   Shut Down");
+    display.drawStr(12, 38, "ACT x2   Restart");
+    display.drawStr(12, 51, "Hold ACT Back");
+    display.setFontMode(0);
+    display.sendBuffer();
+
     while (isActionActive) {
-        display.clearBuffer();
-
-        display.setBitmapMode(1);
-
-        display.drawRFrame(31, 14, 67, 36, 5);
-        display.drawXBM(34, 17, 19, 20, image_power_bits);
-        display.drawXBM(55, 17, 19, 20, image_play_bits);
-        display.drawXBM(76, 17, 19, 20, image_off_bits);
-
-        display.drawXBM(36, 39, 10, 8, image_Pin_back_arrow_bits);
-
-        display.setFont(u8g2_font_4x6_tr);
-        display.drawStr(49, 46, "Back");
-        display.sendBuffer();
-
         btnAction.tick();
         btnOK.tick();
 
@@ -654,25 +645,16 @@ void showShortcutGUI() {
 
         RP2040Link::sendCommand(RP2040::System::DFU);
 
+        display.clearBuffer();
+        DesktopUI::window(display, 7, 10, 114, 44, "DFU Mode");
+        display.setFont(u8g2_font_5x7_tr);
+        display.drawStr(14, 34, "Upload firmware");
+        display.drawStr(14, 44, "to proceed.");
+        display.setFontMode(0);
+        display.sendBuffer();
+
         while (true) {
             esp_task_wdt_reset();
-
-            display.clearBuffer();
-
-            display.setFontMode(1);
-            display.setBitmapMode(1);
-
-            display.drawBox(0, 32, 55, 2);
-
-            display.drawRFrame(54, 28, 18, 10, 3);
-            display.drawRBox(54, 28, 13, 10, 1);
-
-            display.setFont(u8g2_font_4x6_tr);
-            display.drawStr(34, 50, "Upload firmware");
-            display.drawStr(42, 57, "to proceed.");
-
-            display.sendBuffer();
-
             btnOK.tick();
             btnAction.tick();
 
@@ -692,20 +674,15 @@ void showShortcutGUI() {
         drawMenu();
     });
 
+    display.clearBuffer();
+    DesktopUI::window(display, 6, 6, 116, 52, "Shortcuts");
+    display.setFont(u8g2_font_6x10_tr);
+    display.drawStr(12, 31, "OK x1  DFU Mode");
+    display.drawStr(12, 46, "OK x2  Lockscreen");
+    display.setFontMode(0);
+    display.sendBuffer();
+
     while (isGUIActive) {
-        display.clearBuffer();
-        display.setFontMode(1);
-        display.setBitmapMode(1);
-
-        display.drawRFrame(2, 1, 124, 52, 3);
-
-        display.setFont(u8g2_font_5x7_tr);
-        display.drawStr(6, 11, "DFU Mode");
-        display.drawStr(6, 19, "Lockscreen");
-
-        display.drawStr(9, 62, "1: 1, 2: 2, 3: 3, L: 4");
-        display.sendBuffer();
-
         btnOK.tick();
         btnAction.tick();
 
@@ -748,7 +725,7 @@ void handleLongPressScroll() {
     }
 
     updateScroll();
-    drawMenu();
+    renderMenu(false);
 }
 
 // Wires the four buttons to the main menu behaviour.
@@ -759,14 +736,14 @@ void initMenuButton() {
         notifyUserActivity();
         menuIndex = (menuIndex - 1 + menuCount) % menuCount;
         updateScroll();
-        drawMenu();
+        renderMenu(false);
     });
 
     btnDown.attachClick([]() {
         notifyUserActivity();
         menuIndex = (menuIndex + 1) % menuCount;
         updateScroll();
-        drawMenu();
+        renderMenu(false);
     });
 
     btnUp.attachLongPressStart([]() {
@@ -1715,12 +1692,13 @@ static void runC3DOS() {
     delay(500);
 
     display.clearBuffer();
-    display.setFont(u8g2_font_6x10_tf);
-    display.drawStr(0, 10, "C3-DOS Version 1.0");
-    display.drawStr(0, 22, "Copyright (C) 2026");
-    display.drawStr(0, 34, "LittleFS Mount: OK");
-    display.drawStr(0, 46, "RAM Available: OK");
+    DesktopUI::titleBar(display, 0, 0, 128, "C3-DOS Version 1.0");
+    display.setFont(u8g2_font_5x7_tr);
+    display.drawStr(4, 23, "Copyright (C) 2026");
+    display.drawStr(4, 33, "LittleFS Mount: OK");
+    display.drawStr(4, 43, "RAM Available: OK");
     display.drawStr(0, 58, "A:\\>");
+    display.setFontMode(0);
     display.sendBuffer();
 
     Serial.println("C3-DOS Version 1.0");
@@ -1869,18 +1847,13 @@ void loop() {
 
     gPower.loop();
 
-    // Redraw while a scroll/entrance animation is running, otherwise refresh
-    // the live status bar 20 times a second.
-    if (isScrolling || abs(menuYOffset) > 0.1f) {
-        drawMenu();
-    } else if (!appRunning && systemUIActive) {
-        static unsigned long lastLivenessUpdate = 0;
-        if (now - lastLivenessUpdate > 50) {
-            skipButtonInit = true;
-            drawMenu();
-            skipButtonInit = false;
-            lastLivenessUpdate = now;
-        }
+    // Input redraws immediately. Cap background refresh during animation.
+    static unsigned long lastMenuFrame = 0;
+    const bool animating = isScrolling || menuFocusAnimating;
+    const unsigned long frameInterval = animating ? DesktopUI::animationFrameInterval : 80;
+    if (!appRunning && (animating || systemUIActive) && now - lastMenuFrame >= frameInterval) {
+        renderMenu(false);
+        lastMenuFrame = now;
     }
 
     handleLongPressScroll();

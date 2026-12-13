@@ -33,7 +33,14 @@ public:
         : U8G2_SSD1315_128X64_NONAME_F_HW_I2C(rotation, reset) {}
 
     void sendBuffer();
+    void sendChangedBuffer(bool forceFull = false);
     void clearBuffer();
+
+private:
+    static constexpr uint8_t tileColumns = 16;
+    static constexpr uint8_t tileRows = 8;
+    uint8_t lastFrame[tileColumns * tileRows * 8];
+    bool lastFrameValid = false;
 };
 
 extern C3OSDisplay display;
