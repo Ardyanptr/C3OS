@@ -228,7 +228,22 @@ void remFileDir(const char* path) {
     dir.close();
 }
 
-// Function
+bool writeFile(const char* path, const char* content) {
+    File file = LittleFS.open(path, "w");
+    if (!file) return false;
+
+    size_t written = file.print(content);
+    file.close();
+
+    return written == strlen(content);
+}
+
+bool makeDir(const char* path) {
+    if (LittleFS.mkdir(path)) return true;
+    else return false;
+}
+
+// Main Application
 void full_factory_reset() {
     display.clearBuffer();
     display.sendBuffer();
@@ -287,6 +302,13 @@ void full_factory_reset() {
     display.drawEllipse(126, 61, 4, 4);
     display.drawEllipse(4, 6, 12, 13);
     display.sendBuffer();
+
+    // Make dirs
+    makeDir("/bin");
+    makeDir("/cfg");
+
+    // Make files
+    writeFile("/init.lua", initLua);
 }
 
 // Main
