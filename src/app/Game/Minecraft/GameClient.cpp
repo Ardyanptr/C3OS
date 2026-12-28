@@ -7,15 +7,13 @@
 
 extern uint8_t texture[9][8];
 
-// ─────────────────────────────────────────────────────────
 // Constructor
-// ─────────────────────────────────────────────────────────
+
 GameClient::GameClient(int bL, int bR, int bA, int bOK)
     : pinL(bL), pinR(bR), pinA(bA), pinOK(bOK) {}
 
-// ─────────────────────────────────────────────────────────
 // Texture
-// ─────────────────────────────────────────────────────────
+
 void GameClient::loadTexture(const char* path, uint8_t id) {
     if (id == 0 || id > 8) return;
     File f = LittleFS.open(path, "r");
@@ -24,9 +22,8 @@ void GameClient::loadTexture(const char* path, uint8_t id) {
     f.close();
 }
 
-// ─────────────────────────────────────────────────────────
 // World generation
-// ─────────────────────────────────────────────────────────
+
 void GameClient::generateWorld() {
     display.clearBuffer();
     display.setFont(u8g2_font_4x6_tr);
@@ -36,7 +33,9 @@ void GameClient::generateWorld() {
         display.clearBuffer();
         display.drawFrame(14, 45, 100, 6);
         display.drawBox(16, 47, (i * 96) / totalChunks, 2);
-        display.setCursor(55, 42); display.print(i); display.print("%");
+        display.setCursor(55, 42);
+        display.print(i);
+        display.print("%");
         display.drawStr(35, 25, "Generating World");
         display.drawStr(40, 33, "Building terrain");
         for (int x = i * 10; x < (i + 1) * 10; x++) getBlockAt(x, 32);
@@ -59,7 +58,8 @@ void GameClient::generateWorld() {
 void GameClient::addModification(int x, int y, uint8_t type) {
     for (int i = 0; i < modCount; i++) {
         if (mods[i].x == x && mods[i].y == y) {
-            mods[i].type = type; return;
+            mods[i].type = type;
+            return;
         }
     }
     if (modCount < MAX_MODS) {
@@ -82,9 +82,9 @@ uint8_t GameClient::getBlockAt(int x, int y) {
         if (mods[i].x == x && mods[i].y == y) return mods[i].type;
     }
 
-    float sx015  = sin(x * 0.15f);
+    float sx015 = sin(x * 0.15f);
     float noiseH = sx015 * 4.0f + cos(x * 0.05f) * 8.0f;
-    int   surfaceY = 32 + (int)noiseH;
+    int surfaceY = 32 + (int)noiseH;
 
     if (y < surfaceY - 6) return BLOCK_AIR;
 
@@ -96,15 +96,15 @@ uint8_t GameClient::getBlockAt(int x, int y) {
         int structPos = x % 120;
         if (structPos >= 0 && structPos <= 8) {
             int floorY = surfaceY - 1;
-            int roofY  = surfaceY - 6;
+            int roofY = surfaceY - 6;
             if (y == roofY || y == floorY) return BLOCK_STONE;
             if ((structPos == 0 || structPos == 8) && y > roofY) return BLOCK_WOOD;
             if (structPos == 4 && y == floorY - 1) return BLOCK_CHEST;  // chest inside
         }
     }
 
-    if (y == surfaceY)                      return BLOCK_GRASS;
-    if (y > surfaceY && y < surfaceY + 4)   return BLOCK_DIRT;
+    if (y == surfaceY) return BLOCK_GRASS;
+    if (y > surfaceY && y < surfaceY + 4) return BLOCK_DIRT;
 
     if (y >= surfaceY + 4) {
         if (y > surfaceY + 5) {
@@ -116,9 +116,8 @@ uint8_t GameClient::getBlockAt(int x, int y) {
     return BLOCK_AIR;
 }
 
-// ─────────────────────────────────────────────────────────
 // Settings
-// ─────────────────────────────────────────────────────────
+
 void GameClient::loadSettings() { loadSettings_internal(); }
 
 void GameClient::loadSettings_internal() {
@@ -126,30 +125,28 @@ void GameClient::loadSettings_internal() {
     if (!file) return;
     StaticJsonDocument<512> doc;
     deserializeJson(doc, file);
-    gravity    = doc["gravity"]    | 48.0f;
-    velJump    = doc["jump_force"] | -18.0f;
-    moveSpeed  = doc["move_speed"] | 14.0f;
+    gravity = doc["gravity"] | 48.0f;
+    velJump = doc["jump_force"] | -18.0f;
+    moveSpeed = doc["move_speed"] | 14.0f;
     currentBiome = doc["biome"].as<String>();
     file.close();
 }
 
-// ─────────────────────────────────────────────────────────
 // Starter items
-// ─────────────────────────────────────────────────────────
+
 void GameClient::giveStarterItems() {
-    inv.addItem(ITEM_SWORD,   1);
+    inv.addItem(ITEM_SWORD, 1);
     inv.addItem(ITEM_PICKAXE, 1);
-    inv.addItem(ITEM_DIRT,    10);
+    inv.addItem(ITEM_DIRT, 10);
     inv.hotbarIndex = 0;
 }
 
-// ─────────────────────────────────────────────────────────
 // Day/Night
-// ─────────────────────────────────────────────────────────
+
 void GameClient::updateDayNight() {
     unsigned long elapsed = millis() - dayStart;
-    unsigned long cycle   = DAY_MS + NIGHT_MS;
-    unsigned long phase   = elapsed % cycle;
+    unsigned long cycle = DAY_MS + NIGHT_MS;
+    unsigned long phase = elapsed % cycle;
 
     bool wasNight = isNight;
     isNight = (phase >= DAY_MS);
@@ -170,21 +167,20 @@ void GameClient::updateDayNight() {
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // HUD
-// ─────────────────────────────────────────────────────────
+
 void GameClient::drawHUD() {
     display.setFont(u8g2_font_4x6_tf);
 
     // HP hearts (top left)
     int hearts = (playerHP + 1) / 2;
-    int maxH   = (playerMaxHP + 1) / 2;
+    int maxH = (playerMaxHP + 1) / 2;
     for (int i = 0; i < maxH; i++) {
         int hx = 2 + i * 7;
         if (i < hearts) {
-            display.drawBox(hx, 2, 5, 4);       // filled
+            display.drawBox(hx, 2, 5, 4);  // filled
         } else {
-            display.drawFrame(hx, 2, 5, 4);     // empty
+            display.drawFrame(hx, 2, 5, 4);  // empty
         }
     }
 
@@ -235,7 +231,10 @@ void GameClient::drawDayNightOverlay() {
 void GameClient::drawAttackSwing() {
     if (!attacking) return;
     unsigned long elapsed = millis() - attackStart;
-    if (elapsed > ATTACK_MS) { attacking = false; return; }
+    if (elapsed > ATTACK_MS) {
+        attacking = false;
+        return;
+    }
 
     // Draw a swing arc in front of player
     int px = (int)((playerX - camX) * 8) + 4;
@@ -265,14 +264,14 @@ void GameClient::drawDayCounter() {
     if (isNight) {
         display.drawStr(35, 35, "NIGHT!");
     } else {
-        char buf[16]; snprintf(buf, 16, "Day %d", dayCount);
+        char buf[16];
+        snprintf(buf, 16, "Day %d", dayCount);
         display.drawStr(40, 35, buf);
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // Input
-// ─────────────────────────────────────────────────────────
+
 void GameClient::handleInput(float dt) {
     // Movement
     float nextX = playerX;
@@ -299,8 +298,8 @@ void GameClient::handleInput(float dt) {
     bool curA = digitalRead(pinA);
     if (curA == LOW && lastA == HIGH) {
         // Start attack
-        attacking    = true;
-        attackStart  = millis();
+        attacking = true;
+        attackStart = millis();
 
         int dmg = weaponDamage(inv.activeSlot().id);
         bool hit = mobSystem.attackNearest(playerX, playerY, dmg, nullptr);
@@ -356,14 +355,13 @@ void GameClient::handleInteract() {
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // Damage
-// ─────────────────────────────────────────────────────────
+
 void GameClient::applyDamage(int dmg) {
     if (invincible) return;
     playerHP -= dmg;
     if (playerHP < 0) playerHP = 0;
-    invincible    = true;
+    invincible = true;
     lastDamageTime = millis();
 }
 
@@ -377,14 +375,14 @@ void GameClient::checkPlayerDeath() {
         delay(200);
         // Reset
         playerHP = playerMaxHP;
-        playerX  = 50.0f;
-        playerY  = 10.0f;
-        velY     = 0;
-        score    = 0;
-        coins    = 0;
+        playerX = 50.0f;
+        playerY = 10.0f;
+        velY = 0;
+        score = 0;
+        coins = 0;
         dayCount = 1;
         dayStart = millis();
-        isNight  = false;
+        isNight = false;
         mobSystem.clear();
         modCount = 0;
         inv = GameInventory();
@@ -394,9 +392,8 @@ void GameClient::checkPlayerDeath() {
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // Mobs
-// ─────────────────────────────────────────────────────────
+
 void GameClient::spawnInitialMobs() {
     mobSystem.clear();
     mobSystem.spawnMob(playerX + 15, 0, MOB_ZOMBIE);
@@ -404,13 +401,12 @@ void GameClient::spawnInitialMobs() {
     mobSystem.spawnMob(playerX + 30, 0, MOB_SLIME);
 }
 
-// ─────────────────────────────────────────────────────────
 // begin()
-// ─────────────────────────────────────────────────────────
+
 void GameClient::begin() {
     // Title screen + menu
-    int  menuIndex = 0;
-    bool selected  = false;
+    int menuIndex = 0;
+    bool selected = false;
 
     display.clearBuffer();
     display.setFont(u8g2_font_profont17_tr);
@@ -419,9 +415,9 @@ void GameClient::begin() {
     delay(500);
 
     // Load textures
-    loadTexture("/GameClient/Minecraft/grass.bin",  BLOCK_GRASS);
-    loadTexture("/GameClient/Minecraft/stone.bin",  BLOCK_STONE);
-    loadTexture("/GameClient/Minecraft/wood.bin",   BLOCK_WOOD);
+    loadTexture("/GameClient/Minecraft/grass.bin", BLOCK_GRASS);
+    loadTexture("/GameClient/Minecraft/stone.bin", BLOCK_STONE);
+    loadTexture("/GameClient/Minecraft/wood.bin", BLOCK_WOOD);
     loadTexture("/GameClient/Minecraft/leaves.bin", BLOCK_LEAVES);
 
     while (!selected) {
@@ -432,10 +428,12 @@ void GameClient::begin() {
         display.drawStr(24, 20, "MINECRAFT");
 
         // Menu items
-        const char* items[] = { "Singleplayer", "Multiplayer" };
+        const char* items[] = {"Singleplayer", "Multiplayer"};
         for (int i = 0; i < 2; i++) {
-            if (menuIndex == i) display.drawRBox(29, 26 + i * 11, 71, 9, 3);
-            else                display.drawRFrame(29, 26 + i * 11, 71, 9, 3);
+            if (menuIndex == i)
+                display.drawRBox(29, 26 + i * 11, 71, 9, 3);
+            else
+                display.drawRFrame(29, 26 + i * 11, 71, 9, 3);
             display.setDrawColor(menuIndex == i ? 2 : 1);
             display.setFont(u8g2_font_4x6_tr);
             display.drawStr(41, 33 + i * 11, items[i]);
@@ -445,9 +443,13 @@ void GameClient::begin() {
         display.sendBuffer();
 
         if (digitalRead(pinL) == LOW || digitalRead(pinR) == LOW) {
-            menuIndex = !menuIndex; delay(150);
+            menuIndex = !menuIndex;
+            delay(150);
         }
-        if (digitalRead(pinOK) == LOW) { selected = true; delay(200); }
+        if (digitalRead(pinOK) == LOW) {
+            selected = true;
+            delay(200);
+        }
         yield();
     }
 
@@ -457,7 +459,7 @@ void GameClient::begin() {
         giveStarterItems();
         spawnInitialMobs();
         dayStart = millis();
-        playerY  = 10.0f;
+        playerY = 10.0f;
         runGame();
         begin();
     } else {
@@ -466,15 +468,14 @@ void GameClient::begin() {
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // runGame() — main game loop
-// ─────────────────────────────────────────────────────────
+
 void GameClient::runGame() {
-    unsigned long lastTime    = millis();
-    unsigned long lastFPS     = millis();
+    unsigned long lastTime = millis();
+    unsigned long lastFPS = millis();
     unsigned long lastTransMsg = 0;
     bool showTransMsg = false;
-    int  frameCount   = 0;
+    int frameCount = 0;
 
     while (true) {
         esp_task_wdt_reset();
@@ -485,48 +486,52 @@ void GameClient::runGame() {
         lastTime = now;
         dt = constrain(dt, 0.001f, 0.05f);
 
-        // ── Day/Night ──────────────────────────────────
+        // ── Day/Night
         bool prevNight = isNight;
         updateDayNight();
         if (prevNight != isNight) {
-            showTransMsg  = true;
-            lastTransMsg  = now;
+            showTransMsg = true;
+            lastTransMsg = now;
         }
         if (now - lastTransMsg > 2000) showTransMsg = false;
 
-        // ── Invincibility frames ───────────────────────
+        // ── Invincibility frames
         if (invincible && now - lastDamageTime > 800) invincible = false;
 
-        // ── Input ─────────────────────────────────────
+        // ── Input
         handleInput(dt);
 
-        // ── Physics ───────────────────────────────────
+        // ── Physics
         velY += gravity * dt;
         playerY += velY * dt;
 
         if (getBlockAt((int)(playerX + 0.3f), (int)(playerY + 1.0f)) != 0 ||
             getBlockAt((int)(playerX + 0.7f), (int)(playerY + 1.0f)) != 0) {
-            if (velY > 0) { playerY = (int)playerY; velY = 0; onGround = true; }
+            if (velY > 0) {
+                playerY = (int)playerY;
+                velY = 0;
+                onGround = true;
+            }
         } else {
             onGround = false;
         }
 
-        // ── Mob update ────────────────────────────────
+        // ── Mob update
         int dmgThisFrame = mobSystem.update(playerX, playerY, isNight, dt,
-            [this](int x, int y) { return getBlockAt(x, y); });
+                                            [this](int x, int y) { return getBlockAt(x, y); });
         if (dmgThisFrame > 0) applyDamage(dmgThisFrame);
 
-        // ── Coin collect ──────────────────────────────
+        // ── Coin collect
         if (inv.hasItem(ITEM_COIN)) {
             coins += inv.slots[0].count;  // simplified: auto collect
             inv.removeItem(ITEM_COIN, inv.slots[0].count);
         }
 
-        // ── Camera ────────────────────────────────────
+        // ── Camera
         camX += (playerX - 8 - camX) * 0.1f;
         camY += (playerY - 4 - camY) * 0.1f;
 
-        // ── Render ────────────────────────────────────
+        // ── Render
         display.clearBuffer();
 
         if (isNight) {
@@ -552,9 +557,20 @@ void GameClient::runGame() {
                 } else {
                     // Fallback pattern per block type
                     display.drawFrame(sx, sy, 8, 8);
-                    if (b == BLOCK_ORE)   { display.drawBox(sx+2, sy+2, 2, 2); display.drawBox(sx+5, sy+4, 2, 2); }
-                    if (b == BLOCK_CHEST) { display.drawBox(sx+1, sy+1, 6, 6); display.setDrawColor(0); display.drawBox(sx+3, sy+2, 2, 2); display.setDrawColor(1); }
-                    if (b == BLOCK_TORCH) { display.drawLine(sx+4, sy+1, sx+4, sy+6); display.drawBox(sx+3, sy, 2, 2); }
+                    if (b == BLOCK_ORE) {
+                        display.drawBox(sx + 2, sy + 2, 2, 2);
+                        display.drawBox(sx + 5, sy + 4, 2, 2);
+                    }
+                    if (b == BLOCK_CHEST) {
+                        display.drawBox(sx + 1, sy + 1, 6, 6);
+                        display.setDrawColor(0);
+                        display.drawBox(sx + 3, sy + 2, 2, 2);
+                        display.setDrawColor(1);
+                    }
+                    if (b == BLOCK_TORCH) {
+                        display.drawLine(sx + 4, sy + 1, sx + 4, sy + 6);
+                        display.drawBox(sx + 3, sy, 2, 2);
+                    }
                 }
             }
         }
@@ -566,8 +582,7 @@ void GameClient::runGame() {
         bool drawPlayer = !invincible || ((millis() / 100) % 2 == 0);
         if (drawPlayer) {
             display.setDrawColor(2);
-            display.drawBox((int)((playerX - camX) * 8) + 2,
-                            (int)((playerY - camY) * 8), 4, 8);
+            display.drawBox((int)((playerX - camX) * 8) + 2, (int)((playerY - camY) * 8), 4, 8);
             display.setDrawColor(1);
         }
 
@@ -584,25 +599,25 @@ void GameClient::runGame() {
 
         display.sendBuffer();
 
-        // ── FPS ───────────────────────────────────────
+        // ── FPS
         frameCount++;
         if (now - lastFPS >= 1000) {
-            fpsValue   = frameCount;
+            fpsValue = frameCount;
             frameCount = 0;
-            lastFPS    = now;
+            lastFPS = now;
         }
 
-        // ── Frame cap ~30fps ──────────────────────────
+        // ── Frame cap ~30fps
         unsigned long ft = millis() - now;
         if (ft < 33) delay(33 - ft);
 
-        // ── Death check ───────────────────────────────
+        // ── Death check
         checkPlayerDeath();
 
-        // ── Exit: L+R+OK ──────────────────────────────
-        if (digitalRead(pinL) == LOW && digitalRead(pinR) == LOW &&
-            digitalRead(pinOK) == LOW) {
-            delay(200); break;
+        // ── Exit: L+R+OK
+        if (digitalRead(pinL) == LOW && digitalRead(pinR) == LOW && digitalRead(pinOK) == LOW) {
+            delay(200);
+            break;
         }
 
         esp_task_wdt_reset();
@@ -610,9 +625,8 @@ void GameClient::runGame() {
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // Multiplayer (unchanged from original)
-// ─────────────────────────────────────────────────────────
+
 void GameClient::startMultiplayerSearch() {
     display.clearBuffer();
     display.setFont(u8g2_font_4x6_tr);
@@ -623,7 +637,9 @@ void GameClient::startMultiplayerSearch() {
     wm.setConfigPortalTimeout(1);
     if (!wm.autoConnect("ESP32C3", "123456789")) {
         display.drawStr(32, 20, "Connection Error");
-        delay(2000); begin(); return;
+        delay(2000);
+        begin();
+        return;
     }
 
     WiFiUDP udp;
@@ -644,9 +660,11 @@ void GameClient::startMultiplayerSearch() {
         int ps = udp.parsePacket();
         if (ps) {
             IPAddress serverIP = udp.remoteIP();
-            playerX = 50.0f; playerY = 25.0f;
+            playerX = 50.0f;
+            playerY = 25.0f;
             runMultiplayerGame(serverIP);
-            found = true; break;
+            found = true;
+            break;
         }
         yield();
     }
@@ -662,14 +680,15 @@ void GameClient::startMultiplayerSearch() {
 void GameClient::runMultiplayerGame(IPAddress serverIP) {
     WiFiUDP udp;
     udp.begin(12346);
-    char   packetBuffer[255];
+    char packetBuffer[255];
     String currentMap = "";
-    float  vY = 0;
-    bool   onG = false;
+    float vY = 0;
+    bool onG = false;
 
     while (true) {
         esp_task_wdt_reset();
-        vY += 0.25f; if (vY > 2.5f) vY = 2.5f;
+        vY += 0.25f;
+        if (vY > 2.5f) vY = 2.5f;
         playerY += vY;
 
         udp.beginPacket(serverIP, 12345);
@@ -687,11 +706,23 @@ void GameClient::runMultiplayerGame(IPAddress serverIP) {
         if (currentMap.length() >= 180) {
             char bu = currentMap[5 * 18 + 9];
             char bb = currentMap[4 * 18 + 9];
-            char bf = (digitalRead(pinR) == LOW) ? currentMap[4*18+10] : currentMap[4*18+8];
-            if (bu != '0') { if (vY > 0) { vY = 0; onG = true; playerY = floor(playerY); } }
-            else onG = false;
-            if (bb != '0') { playerY -= 1.0f; vY = 0; }
-            if (bf != '0' && onG) { vY = -2.2f; onG = false; }
+            char bf = (digitalRead(pinR) == LOW) ? currentMap[4 * 18 + 10] : currentMap[4 * 18 + 8];
+            if (bu != '0') {
+                if (vY > 0) {
+                    vY = 0;
+                    onG = true;
+                    playerY = floor(playerY);
+                }
+            } else
+                onG = false;
+            if (bb != '0') {
+                playerY -= 1.0f;
+                vY = 0;
+            }
+            if (bf != '0' && onG) {
+                vY = -2.2f;
+                onG = false;
+            }
         }
 
         display.clearBuffer();
@@ -704,8 +735,11 @@ void GameClient::runMultiplayerGame(IPAddress serverIP) {
         if (digitalRead(pinR) == LOW) playerX += 0.5f;
         if ((digitalRead(pinL) == LOW && digitalRead(pinOK) == LOW) ||
             (digitalRead(pinA) == LOW && digitalRead(pinOK) == LOW)) {
-            delay(250); break;
+            delay(250);
+            break;
         }
-        delay(15); yield(); vTaskDelay(1);
+        delay(15);
+        yield();
+        vTaskDelay(1);
     }
 }

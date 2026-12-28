@@ -6,20 +6,20 @@
 enum BootMode { BL_BOOT_NORMAL = 0, BL_BOOT_RECOVERY, BL_BOOT_DFU, BL_BOOT_RCPM, BL_BOOT_COUNT };
 
 class BootloaderUI {
-  public:
-    BootloaderUI(U8G2 *display, OneButton *btnUp, OneButton *btnDown, OneButton *btnOK);
+   public:
+    BootloaderUI(U8G2* display, OneButton* btnUp, OneButton* btnDown, OneButton* btnOK);
 
     BootMode showMenu(uint16_t autoBootSeconds = 3);
     void setSelection(BootMode mode);
 
-  private:
-    U8G2 *display;
-    OneButton *btnUp;
-    OneButton *btnDown;
-    OneButton *btnOK;
+   private:
+    U8G2* display;
+    OneButton* btnUp;
+    OneButton* btnDown;
+    OneButton* btnOK;
 
     // Static instance pointer for callbacks
-    static BootloaderUI *instance;
+    static BootloaderUI* instance;
 
     int selectedIndex;
     unsigned long startTime;

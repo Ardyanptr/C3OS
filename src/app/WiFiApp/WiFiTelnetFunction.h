@@ -13,13 +13,9 @@ inline void cmd_help(const String& arg) {
     tnet_print("reboot  - restart");
 }
 
-inline void cmd_status(const String& arg) {
-    tnet_print("All systems GO.");
-}
+inline void cmd_status(const String& arg) { tnet_print("All systems GO."); }
 
-inline void cmd_heap(const String& arg) {
-    tnet_print(String(ESP.getFreeHeap()));
-}
+inline void cmd_heap(const String& arg) { tnet_print(String(ESP.getFreeHeap())); }
 
 inline void cmd_reboot(const String& arg) {
     tnet_print("Rebooting...");
@@ -42,17 +38,11 @@ inline void cmd_neofetch(const String& arg) {
     tnet_print("Shell: C3OS Shell");
 }
 
-inline void cmd_uptime(const String& arg) {
-    tnet_print(String(millis() / 1000) + "s");
-}
+inline void cmd_uptime(const String& arg) { tnet_print(String(millis() / 1000) + "s"); }
 
-inline void cmd_whoami(const String& arg) {
-    tnet_print(String(ESP.getChipModel()));
-}
+inline void cmd_whoami(const String& arg) { tnet_print(String(ESP.getChipModel())); }
 
-inline void cmd_date(const String& arg) {
-    tnet_print(String(__DATE__) + " " + String(__TIME__));
-}
+inline void cmd_date(const String& arg) { tnet_print(String(__DATE__) + " " + String(__TIME__)); }
 
 inline void cmd_gpio(const String& arg) {
     if (arg.length() == 0) {

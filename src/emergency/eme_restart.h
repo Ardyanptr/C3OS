@@ -14,9 +14,7 @@
 
 extern void drawMenu();
 
-inline void eme_restart_run() {
-    esp_restart();
-}
+inline void eme_restart_run() { esp_restart(); }
 
 // Emergency restart: confirm first, then a progress bar while services wind
 // down, then reboot.

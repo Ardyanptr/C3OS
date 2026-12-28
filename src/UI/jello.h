@@ -27,8 +27,8 @@ inline JelloWindow jelloWindow(int x, int y, int width, int height, unsigned lon
     static constexpr int8_t vertical[] = {8, 3, -2, 1, 0, 0};
     static constexpr int8_t stretch[] = {4, 3, -2, 1, 0, 0};
     const int inset = jelloOffset(elapsed, horizontal);
-    return {x + inset, y + jelloOffset(elapsed, vertical),
-            width - 2 * inset, height + jelloOffset(elapsed, stretch)};
+    return {x + inset, y + jelloOffset(elapsed, vertical), width - 2 * inset,
+            height + jelloOffset(elapsed, stretch)};
 }
 
-} // namespace DesktopUI
+}  // namespace DesktopUI

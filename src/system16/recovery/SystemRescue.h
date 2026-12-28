@@ -8,21 +8,21 @@
  * Designed to be user-friendly ("Grandparent-tested")
  */
 class SystemRescue {
-public:
+   public:
     static void run(U8G2* display, OneButton* up, OneButton* down, OneButton* ok);
 
-private:
+   private:
     enum RescueTool {
-        TOOL_AUTO_FIX,      // Automatic scan and repair
-        TOOL_WIPE_CACHE,    // Clear temp files
-        TOOL_FACTORY_RESET, // Full wipe
-        TOOL_HW_TEST,       // Screen, Buttons, I2C scan
-        TOOL_EXIT           // Reboot
+        TOOL_AUTO_FIX,       // Automatic scan and repair
+        TOOL_WIPE_CACHE,     // Clear temp files
+        TOOL_FACTORY_RESET,  // Full wipe
+        TOOL_HW_TEST,        // Screen, Buttons, I2C scan
+        TOOL_EXIT            // Reboot
     };
 
     static void showToolMenu();
     static void executeTool(RescueTool tool);
-    
+
     // Recovery Modules
     static void doAutoFix();
     static void doWipeCache();

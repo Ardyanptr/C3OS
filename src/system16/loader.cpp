@@ -54,13 +54,13 @@ bool loadConfig() {
     sysConfig.no_init = doc2["boot"]["no_init"];
 
     // for user pin
-    if(!doc2["user_pin"].isNull()) {
+    if (!doc2["user_pin"].isNull()) {
         JsonObject user_pin = doc2["user_pin"];
 
-        for(int i=0;i<4;i++) {
+        for (int i = 0; i < 4; i++) {
             JsonObject pin = doc2["user_pin"];
 
-            for(int i=0;i<4;i++) {
+            for (int i = 0; i < 4; i++) {
                 sysConfig.user_pin[i] = pin[String("pin") + (i + 1)] | 0;
             }
         }

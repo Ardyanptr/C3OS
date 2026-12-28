@@ -23,7 +23,7 @@ inline void safe_restart() {
     display.drawStr(40, 35, "Rebooting...");
     display.sendBuffer();
 
-    display.setContrast(50); // Minimum contrast
+    display.setContrast(50);  // Minimum contrast
     delay(50);
 
     stopAllService();

@@ -15,11 +15,7 @@
 #define ZONE_MID 1200
 #define ZONE_FAR 2000
 
-enum RadarState {
-    R_TUTORIAL,
-    R_SCANNING,
-    R_COMPLETE
-};
+enum RadarState { R_TUTORIAL, R_SCANNING, R_COMPLETE };
 static RadarState currentRState = R_TUTORIAL;
 
 static DFRobot_VL53L0X radarSensor;
@@ -196,7 +192,8 @@ static void drawRadarResult() {
     }
 
     if (hasFirst && validPoints > 10) {
-        int closeDist = sqrt((firstX - lastX) * (firstX - lastX) + (firstY - lastY) * (firstY - lastY));
+        int closeDist =
+            sqrt((firstX - lastX) * (firstX - lastX) + (firstY - lastY) * (firstY - lastY));
         if (closeDist < 20) {
             display.drawLine(lastX, lastY, firstX, firstY);
         }

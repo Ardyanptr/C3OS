@@ -5,9 +5,8 @@
 #include <esp_task_wdt.h>
 #include <math.h>
 
-// ─────────────────────────────────────────────────────────────
-//  Weather types
-// ─────────────────────────────────────────────────────────────
+// Weather types
+
 enum WeatherType {
     WEATHER_SUNNY = 0,
     WEATHER_CLOUDY,
@@ -18,19 +17,17 @@ enum WeatherType {
     WEATHER_COUNT
 };
 
-// ─────────────────────────────────────────────────────────────
-//  Config
-// ─────────────────────────────────────────────────────────────
-static const uint32_t WEATHER_CHANGE_MS = 1 * 60 * 1000UL; // change every 1 min
+// Config
+
+static const uint32_t WEATHER_CHANGE_MS = 1 * 60 * 1000UL;  // change every 1 min
 static const uint8_t GROUND_Y = 63;
 static const uint8_t RAIN_COUNT = 16;
 static const uint8_t SNOW_COUNT = 14;
 static const uint8_t CLOUD_COUNT = 3;
 static const uint8_t GRASS_COUNT = 20;
 
-// ─────────────────────────────────────────────────────────────
-//  State — all static so no heap alloc
-// ─────────────────────────────────────────────────────────────
+// State — all static so no heap alloc
+
 static WeatherType env_weather = WEATHER_SUNNY;
 static WeatherType env_nextWeather = WEATHER_SUNNY;
 static uint32_t env_lastChange = 0;
@@ -97,9 +94,8 @@ static bool env_starsInit = false;
 // Sun / moon position
 static float env_sunPhase = 0.0f;
 
-// ─────────────────────────────────────────────────────────────
-//  Pseudo-random (no stdlib rand needed)
-// ─────────────────────────────────────────────────────────────
+// Pseudo-random (no stdlib rand needed)
+
 static uint32_t env_seed = 12345;
 static uint32_t env_rand() {
     env_seed ^= env_seed << 13;
@@ -109,9 +105,8 @@ static uint32_t env_rand() {
 }
 static float env_randf() { return (float)(env_rand() & 0xFFFF) / 65535.0f; }
 
-// ─────────────────────────────────────────────────────────────
-//  Init helpers
-// ─────────────────────────────────────────────────────────────
+// Init helpers
+
 static void env_initRain() {
     if (env_rainInit) return;
     for (uint8_t i = 0; i < RAIN_COUNT; i++) {
@@ -149,9 +144,8 @@ static void env_initStars() {
     env_starsInit = true;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw primitives (pixel-perfect, no anti-alias)
-// ─────────────────────────────────────────────────────────────
+// Draw primitives (pixel-perfect, no anti-alias)
+
 static inline void env_pixel(int16_t x, int16_t y) {
     if (x >= 0 && x < 128 && y >= 0 && y < 64) display.drawPixel(x, y);
 }
@@ -186,11 +180,10 @@ static void env_circle(int16_t cx, int16_t cy, int16_t r) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Pet — the little creature living on the ground line.
-//  Walks, blinks, wags its tail, hops, hurries in the rain and
-//  sleeps with zzz at night. Buttons in the AOD loop poke it.
-// ─────────────────────────────────────────────────────────────
+// Pet — the little creature living on the ground line.
+// Walks, blinks, wags its tail, hops, hurries in the rain and
+// sleeps with zzz at night. Buttons in the AOD loop poke it.
+
 enum PetCmd : uint8_t { PET_FEED = 0, PET_PLAY, PET_SLEEP };
 enum PetState : uint8_t { PET_ST_IDLE = 0, PET_ST_WALK, PET_ST_HOP, PET_ST_EAT, PET_ST_ASLEEP };
 
@@ -209,7 +202,7 @@ static uint8_t pet_walkSteps = 0;
 static uint8_t pet_walkGoal = 8;
 static uint8_t pet_hopFrame = 0;
 static uint32_t pet_nextHopFrame = 0;
-static int16_t pet_dropY = -48;   // entry: starts high in the sky, eases down
+static int16_t pet_dropY = -48;  // entry: starts high in the sky, eases down
 static bool pet_entrying = true;
 static uint32_t pet_heartUntil = 0;
 
@@ -477,9 +470,8 @@ inline uint32_t envAnimationInterval() {
     return 1000;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Weather picker
-// ─────────────────────────────────────────────────────────────
+// Weather picker
+
 static WeatherType env_pickWeather() {
     // weighted: sunny=3, cloudy=2, rain=2, snow=1, dry=1, night=1
     static const WeatherType pool[] = {
@@ -494,16 +486,15 @@ static WeatherType env_pickWeather() {
     return picked;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Sun
-// ─────────────────────────────────────────────────────────────
+// Draw: Sun
+
 static void env_drawSun(float phase) {
     const int16_t cx = 12, cy = 11, r = 5;
     env_disc(cx, cy, r);
 
     // 8 rays, slowly rotate
     for (uint8_t i = 0; i < 8; i++) {
-        float angle = phase + i * 0.7854f; // PI/4
+        float angle = phase + i * 0.7854f;  // PI/4
         int16_t x1 = cx + (int16_t)((r + 2) * cosf(angle));
         int16_t y1 = cy + (int16_t)((r + 2) * sinf(angle));
         int16_t x2 = cx + (int16_t)((r + 4) * cosf(angle));
@@ -515,9 +506,8 @@ static void env_drawSun(float phase) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Moon
-// ─────────────────────────────────────────────────────────────
+// Draw: Moon
+
 static void env_drawMoon() {
     const int16_t cx = 112, cy = 10, r = 5;
     env_disc(cx, cy, r);
@@ -527,24 +517,22 @@ static void env_drawMoon() {
     display.setDrawColor(1);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Stars
-// ─────────────────────────────────────────────────────────────
+// Draw: Stars
+
 static void env_drawStars(float frame) {
     env_initStars();
     for (uint8_t i = 0; i < 14; i++) {
         float twinkle = sinf(env_stars[i].phase + frame * 0.04f);
         if (twinkle > 0.2f) env_pixel(env_stars[i].x, env_stars[i].y);
-        if (twinkle > 0.7f) { // brighter star — cross shape
+        if (twinkle > 0.7f) {  // brighter star — cross shape
             env_pixel(env_stars[i].x - 1, env_stars[i].y);
             env_pixel(env_stars[i].x + 1, env_stars[i].y);
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Cloud (pixel-art blob)
-// ─────────────────────────────────────────────────────────────
+// Draw: Cloud (pixel-art blob)
+
 static void env_drawCloud(int16_t cx, int16_t cy, uint8_t w) {
     // three overlapping discs
     int16_t hw = w / 2;
@@ -552,14 +540,12 @@ static void env_drawCloud(int16_t cx, int16_t cy, uint8_t w) {
     env_disc(cx - hw / 2, cy + 2, 3);
     env_disc(cx + hw / 2, cy + 2, 3);
     // flat bottom fill
-    for (int16_t dx = -hw + 1; dx < hw; dx++)
-        env_pixel(cx + dx, cy + 4);
+    for (int16_t dx = -hw + 1; dx < hw; dx++) env_pixel(cx + dx, cy + 4);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Tree
-// ─────────────────────────────────────────────────────────────
-static void env_drawTree(const Tree &tr, float frame, bool isDry) {
+// Draw: Tree
+
+static void env_drawTree(const Tree& tr, float frame, bool isDry) {
     const uint8_t trunkH[3] = {6, 8, 10};
     const uint8_t folR[3] = {4, 5, 6};
 
@@ -567,8 +553,7 @@ static void env_drawTree(const Tree &tr, float frame, bool isDry) {
     uint8_t fr = folR[tr.tier];
 
     // trunk
-    for (uint8_t i = 0; i < th; i++)
-        env_pixel(tr.x, GROUND_Y - i);
+    for (uint8_t i = 0; i < th; i++) env_pixel(tr.x, GROUND_Y - i);
 
     if (isDry) {
         // bare branches — simple cross
@@ -593,9 +578,8 @@ static void env_drawTree(const Tree &tr, float frame, bool isDry) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Grass tuft
-// ─────────────────────────────────────────────────────────────
+// Draw: Grass tuft
+
 static void env_drawGrass(uint8_t x, float phase, float frame, bool isDry) {
     if (isDry) {
         // dead grass — just two drooping pixels
@@ -613,9 +597,8 @@ static void env_drawGrass(uint8_t x, float phase, float frame, bool isDry) {
     env_pixel(x + 2, GROUND_Y - 1);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Rain
-// ─────────────────────────────────────────────────────────────
+// Draw: Rain
+
 static void env_drawRain() {
     env_initRain();
     for (uint8_t i = 0; i < RAIN_COUNT; i++) {
@@ -630,9 +613,8 @@ static void env_drawRain() {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Snow
-// ─────────────────────────────────────────────────────────────
+// Draw: Snow
+
 static void env_drawSnow(float frame) {
     env_initSnow();
     for (uint8_t i = 0; i < SNOW_COUNT; i++) {
@@ -646,42 +628,36 @@ static void env_drawSnow(float frame) {
         if (env_snow[i].x > 128) env_snow[i].x = 0;
 
         env_pixel((int16_t)env_snow[i].x, (int16_t)env_snow[i].y);
-        if (env_snow[i].size == 1) { // larger flake — tiny cross
+        if (env_snow[i].size == 1) {  // larger flake — tiny cross
             env_pixel((int16_t)env_snow[i].x + 1, (int16_t)env_snow[i].y);
             env_pixel((int16_t)env_snow[i].x, (int16_t)env_snow[i].y + 1);
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Haze (dry / heat shimmer)
-// ─────────────────────────────────────────────────────────────
+// Draw: Haze (dry / heat shimmer)
+
 static void env_drawHaze(float frame) {
     for (uint8_t i = 0; i < 3; i++) {
         float offset = fmodf(frame * (0.25f + i * 0.08f) + i * 40.0f, 148.0f) - 20.0f;
         int16_t hx = (int16_t)offset;
         int16_t hy = 10 + i * 6;
-        for (uint8_t l = 0; l < 14; l++)
-            env_pixel(hx + l, hy + (l % 2));
+        for (uint8_t l = 0; l < 14; l++) env_pixel(hx + l, hy + (l % 2));
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Draw: Ground
-// ─────────────────────────────────────────────────────────────
+// Draw: Ground
+
 static void env_drawGround() {
     // main ground line
     display.drawHLine(0, GROUND_Y, 128);
     // subtle texture row below
-    for (uint8_t x = 0; x < 128; x += 3)
-        env_pixel(x, GROUND_Y + 1);
-    for (uint8_t x = 1; x < 128; x += 5)
-        env_pixel(x, GROUND_Y + 2);
+    for (uint8_t x = 0; x < 128; x += 3) env_pixel(x, GROUND_Y + 1);
+    for (uint8_t x = 1; x < 128; x += 5) env_pixel(x, GROUND_Y + 2);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Snow accumulation on ground (only during snow)
-// ─────────────────────────────────────────────────────────────
+// Snow accumulation on ground (only during snow)
+
 static void env_drawSnowGround() {
     // bumpy snow line just above ground
     for (uint8_t x = 0; x < 128; x++) {
@@ -690,9 +666,8 @@ static void env_drawSnowGround() {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Weather change logic
-// ─────────────────────────────────────────────────────────────
+// Weather change logic
+
 static void env_checkWeatherChange() {
     uint32_t now = millis();
     if (!env_inTransition && (now - env_lastChange > WEATHER_CHANGE_MS)) {
@@ -706,8 +681,8 @@ static void env_checkWeatherChange() {
     }
 
     if (env_inTransition) {
-        env_transition += 8; // advance transition counter (fast: the AOD runs
-        if (env_transition >= 128) { // at burst pace while dissolving)
+        env_transition += 8;          // advance transition counter (fast: the AOD runs
+        if (env_transition >= 128) {  // at burst pace while dissolving)
             env_weather = env_nextWeather;
             env_inTransition = false;
             env_transition = 0;
@@ -715,11 +690,10 @@ static void env_checkWeatherChange() {
     }
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Main AOD draw call — composes ONE frame into the caller's
-//  buffer. The caller clears and flushes, so this never touches
-//  the buffer lifecycle itself (a single I2C transfer per frame).
-// ─────────────────────────────────────────────────────────────
+// Main AOD draw call — composes ONE frame into the caller's
+// buffer. The caller clears and flushes, so this never touches
+// the buffer lifecycle itself (a single I2C transfer per frame).
+
 inline void drawEnvironmentAOD() {
     esp_task_wdt_reset();
     env_checkWeatherChange();
@@ -743,7 +717,7 @@ inline void drawEnvironmentAOD() {
     env_sunPhase += 0.008f;
     if (env_sunPhase > 6.2832f) env_sunPhase -= 6.2832f;
 
-    // ── Sky elements ──────────────────────────────────────────
+    // ── Sky elements
     if (isNight) {
         env_drawStars(f);
         env_drawMoon();
@@ -762,23 +736,22 @@ inline void drawEnvironmentAOD() {
         env_disc(64, 8, 4);
     }
 
-    // ── Precipitation ─────────────────────────────────────────
+    // ── Precipitation
     if (isRain) env_drawRain();
     if (isSnow) env_drawSnow(f);
 
-    // ── Ground ────────────────────────────────────────────────
+    // ── Ground
     if (isSnow) env_drawSnowGround();
     env_drawGround();
 
-    // ── Grass ─────────────────────────────────────────────────
+    // ── Grass
     for (uint8_t i = 0; i < GRASS_COUNT; i++)
         env_drawGrass(env_grassX[i], env_grassPhase[i], f, isDry);
 
-    // ── Trees ─────────────────────────────────────────────────
-    for (uint8_t i = 0; i < TREE_COUNT; i++)
-        env_drawTree(env_trees[i], f, isDry);
+    // ── Trees
+    for (uint8_t i = 0; i < TREE_COUNT; i++) env_drawTree(env_trees[i], f, isDry);
 
-    // ── Snow on tree tops ─────────────────────────────────────
+    // ── Snow on tree tops
     if (isSnow) {
         for (uint8_t i = 0; i < TREE_COUNT; i++) {
             // small white cap on foliage
@@ -795,16 +768,15 @@ inline void drawEnvironmentAOD() {
         }
     }
 
-    // ── Pet ──────────────────────────────────────────────────
+    // ── Pet
     env_petUpdate(isNight, isRain);
     env_drawPet();
 
     env_frame++;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Optional: force a specific weather (e.g. from settings menu)
-// ─────────────────────────────────────────────────────────────
+// Optional: force a specific weather (e.g. from settings menu)
+
 inline void setEnvironmentWeather(WeatherType w) {
     env_weather = w;
     env_inTransition = false;

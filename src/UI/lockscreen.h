@@ -240,7 +240,7 @@ inline void showLockscreen(bool isWake) {
     uint8_t curVal = 0;
 
     // Initialize the user PIN
-    for(int i=0;i<4;i++) {
+    for (int i = 0; i < 4; i++) {
         secret[i] = sysConfig_lock.user_pin[i];
     }
 
@@ -298,7 +298,7 @@ inline void showLockscreen(bool isWake) {
         display.clearBuffer();
         display.setBitmapMode(1);
         display.setDrawColor(1);
-        
+
         DesktopUI::titleBar(display, 0, 0, 128, "Unlock");
         int drawY_Icon = (int)curIconY + (int)masterYOffset;
         display.drawXBM(58 + offsetX, drawY_Icon, 13, 16, image_user_bits);
@@ -406,7 +406,7 @@ inline void showLockscreen(bool isWake) {
     // Check for sudden power loss / crash
     StateManager::SystemState state;
     if (StateManager::loadState(state) && state.dirtyFlag == 1) {
-        int choice = 0; // 0=YES, 1=NO
+        int choice = 0;  // 0=YES, 1=NO
 
         bool upPrev = (digitalRead(BUTTON_UP) != LOW);
         bool downPrev = (digitalRead(BUTTON_DOWN) != LOW);
@@ -458,14 +458,16 @@ inline void showLockscreen(bool isWake) {
                 // Warning animation frame update
                 if (now - lastAnimFrame >= animFrameIntervalMs) {
                     lastAnimFrame = now;
-                    animation_warning_blink_32_32_28f_frame = (animation_warning_blink_32_32_28f_frame + 1) % 28;
+                    animation_warning_blink_32_32_28f_frame =
+                        (animation_warning_blink_32_32_28f_frame + 1) % 28;
                 }
 
                 display.clearBuffer();
 
                 DesktopUI::window(display, 3, 4, 122, 56, "Sudden Loss");
                 display.drawXBMP(7, 19, 32, 32,
-                                 animation_warning_blink_32_32_28f_frames[animation_warning_blink_32_32_28f_frame]);
+                                 animation_warning_blink_32_32_28f_frames
+                                     [animation_warning_blink_32_32_28f_frame]);
                 display.setFont(u8g2_font_5x7_tr);
                 display.drawStr(42, 32, "Restore session?");
                 DesktopUI::button(display, 43, 41, 33, "Yes", choice == 0);

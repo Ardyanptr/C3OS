@@ -13,9 +13,7 @@ extern uint32_t SLEEP_TIMEOUT;
 
 Settings* Settings::instance = nullptr;
 
-Settings::Settings() {
-    instance = this;
-}
+Settings::Settings() { instance = this; }
 
 uint8_t calculateChecksum(const Settings::Data& d) {
     const uint8_t* ptr = (const uint8_t*)&d;
@@ -50,7 +48,8 @@ static bool legacyChecksumValid(const uint8_t* raw) {
     for (size_t i = 0; i < sizeof(LegacySettings) - 1; i++) {
         crc ^= raw[i];
     }
-    return ((const LegacySettings*)raw)->signature == 0x53455431 && raw[sizeof(LegacySettings) - 1] == crc;
+    return ((const LegacySettings*)raw)->signature == 0x53455431 &&
+           raw[sizeof(LegacySettings) - 1] == crc;
 }
 
 static void migrateFromLegacy(Settings::Data& d, const uint8_t* raw) {
@@ -120,7 +119,8 @@ void Settings::load() {
 
             if (got == sizeof(Settings::Data)) {
                 const Settings::Data* candidate = (const Settings::Data*)raw;
-                if (candidate->signature == 0x53455431 && candidate->checksum == calculateChecksum(*candidate)) {
+                if (candidate->signature == 0x53455431 &&
+                    candidate->checksum == calculateChecksum(*candidate)) {
                     memcpy(&data, raw, sizeof(Settings::Data));
                     success = true;
                     Serial.println("Settings loaded from LittleFS");
@@ -173,11 +173,8 @@ void Settings::save() {
 bool Settings::saveToEEPROM() {
     data.signature = 0x53455431;
     data.checksum = calculateChecksum(data);
-    bool ok = writeBlockSafe((uint8_t*)&data, (uint8_t)sizeof(Data));
-    if (ok) {
-        writeEEPROM(SETTINGS_MARKER_ADDR, SETTINGS_MARKER_VAL);
-    }
-    return ok;
+    static_assert(sizeof(Data) <= 63, "Settings record overflow");
+    return writeBlockSafe((uint8_t*)&data, sizeof(Data));
 }
 
 bool Settings::loadFromEEPROM() {
@@ -189,13 +186,11 @@ bool Settings::loadFromEEPROM() {
         if (candidate->signature == 0x53455431 && candidate->superSaver <= 1 &&
             candidate->checksum == calculateChecksum(*candidate)) {
             memcpy(&data, buffer, sizeof(Data));
-            writeEEPROM(SETTINGS_MARKER_ADDR, SETTINGS_MARKER_VAL);
             return true;
         }
 
         if (legacyChecksumValid(buffer)) {
             migrateFromLegacy(data, buffer);
-            writeEEPROM(SETTINGS_MARKER_ADDR, SETTINGS_MARKER_VAL);
             save();  // rewrite in the current layout
             return true;
         }
@@ -234,7 +229,7 @@ void Settings::apply() {
         WiFi.mode(WIFI_OFF);
     }
 
-    if (data.memFusion == 0) {
+    if (data.memFusion == 0 || data.memFusion == 3) {
         Serial1.println("avr32:fusion-off");
     } else if (data.memFusion == 1) {
         Serial1.println("avr32:fusion-on:32");
@@ -266,9 +261,9 @@ void Settings::draw() {
 
     DesktopUI::titleBar(display, 0, 0, 128, "Settings");
     display.setClipWindow(2, 13, 126, 62);
-    const char* labels[] = {"Bluetooth",  "WiFi Status", "TX Power",  "Brightness", "Sleep",      "AOD Wake",
-                            "Mem Fusion", "CPU Freq",    "Game Mode", "Fastboot",   "Proximity",  "Find My",
-                            "Super Saver"};
+    const char* labels[] = {"Bluetooth", "WiFi Status", "TX Power",   "Brightness", "Sleep",
+                            "AOD Wake",  "Mem Fusion",  "CPU Freq",   "Game Mode",  "Fastboot",
+                            "Proximity", "Find My",     "Super Saver"};
 
     display.setFont(u8g2_font_6x10_tr);
     for (uint8_t i = 0; i < totalItems; ++i) {
@@ -300,6 +295,8 @@ void Settings::draw() {
                 strcpy(buf, "32KB");
             else if (data.memFusion == 2)
                 strcpy(buf, "64KB");
+            else
+                strcpy(buf, "EC 64K");
         } else if (i == 7) {
             snprintf(buf, sizeof(buf), "%dMHz", data.cpuFrequency);
         } else if (i == 8) {
@@ -341,9 +338,11 @@ void Settings::handleInput() {
             }
             if (cursor == 4) data.sleepTimeout += 10000;
             if (cursor == 5) data.aodPin = (data.aodPin >= 3) ? 0 : data.aodPin + 1;
-            if (cursor == 6) data.memFusion = (data.memFusion >= 2) ? 0 : data.memFusion + 1;
-            if (cursor == 7) data.cpuFrequency = (data.cpuFrequency >= 160) ? 80 : data.cpuFrequency + 40;
-            if (cursor == 10) data.proximityValue = (data.proximityValue >= 255) ? 0 : data.proximityValue + 5;
+            if (cursor == 6) data.memFusion = (data.memFusion >= 3) ? 0 : data.memFusion + 1;
+            if (cursor == 7)
+                data.cpuFrequency = (data.cpuFrequency >= 160) ? 80 : data.cpuFrequency + 40;
+            if (cursor == 10)
+                data.proximityValue = (data.proximityValue >= 255) ? 0 : data.proximityValue + 5;
         }
     }
 
@@ -363,16 +362,19 @@ void Settings::handleInput() {
             }
 
             if (cursor == 5) data.aodPin = (data.aodPin <= 0) ? 3 : data.aodPin - 1;
-            if (cursor == 6) data.memFusion = (data.memFusion == 0) ? 2 : data.memFusion - 1;
-            if (cursor == 7) data.cpuFrequency = (data.cpuFrequency <= 80) ? 160 : data.cpuFrequency - 40;
-            if (cursor == 10) data.proximityValue = (data.proximityValue <= 0) ? 255 : data.proximityValue - 5;
+            if (cursor == 6) data.memFusion = (data.memFusion == 0) ? 3 : data.memFusion - 1;
+            if (cursor == 7)
+                data.cpuFrequency = (data.cpuFrequency <= 80) ? 160 : data.cpuFrequency - 40;
+            if (cursor == 10)
+                data.proximityValue = (data.proximityValue <= 0) ? 255 : data.proximityValue - 5;
         }
     }
 
     if (flagOK) {
         flagOK = false;
         // Toggle rows: no value editing, one click flips the state
-        if (cursor == 0 || cursor == 1 || cursor == 8 || cursor == 9 || cursor == 11 || cursor == 12) {
+        if (cursor == 0 || cursor == 1 || cursor == 8 || cursor == 9 || cursor == 11 ||
+            cursor == 12) {
             if (cursor == 0) data.bluetooth = !data.bluetooth;
             if (cursor == 1) data.wifi = !data.wifi;
             if (cursor == 8) data.gameMode = !data.gameMode;
@@ -380,7 +382,8 @@ void Settings::handleInput() {
             if (cursor == 11) data.BLEProximity = !data.BLEProximity;
             if (cursor == 12) {
                 data.superSaver = !data.superSaver;
-                Liveness::Notifications::show(data.superSaver ? "Super Saver: ON" : "Super Saver: OFF");
+                Liveness::Notifications::show(data.superSaver ? "Super Saver: ON"
+                                                              : "Super Saver: OFF");
             }
 
             save();

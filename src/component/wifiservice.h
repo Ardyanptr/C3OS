@@ -4,10 +4,10 @@
 #include "esp_netif.h"
 
 struct WiFiStats {
-    float downloadSpeed; // KB/s
-    float uploadSpeed;   // KB/s
-    uint32_t totalRX;    // Bytes
-    uint32_t totalTX;    // Bytes
+    float downloadSpeed;  // KB/s
+    float uploadSpeed;    // KB/s
+    uint32_t totalRX;     // Bytes
+    uint32_t totalTX;     // Bytes
     bool connected;
 };
 

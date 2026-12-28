@@ -1,4 +1,5 @@
 #pragma once
+#include "system16/prism/Prism.h"
 #include <Arduino.h>
 #include <OneButton.h>
 #include <U8g2lib.h>
@@ -16,6 +17,7 @@ extern void drawMenu();
 
 // Cuts everything down and deep sleeps. Wakes on GPIO 3 (the ACTION button).
 inline void eme_shutdown_run() {
+    Prism::shutdown();
     boot_mode = BOOT_NORMAL;
 
     stopAllService();

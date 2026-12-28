@@ -7,14 +7,14 @@
 #include "GameItem.h"
 
 class GameInventory {
-public:
-    ItemStack slots[INV_SLOTS];   // 0..2 = hotbar, 3..8 = bag
-    int       hotbarIndex = 0;    // active hotbar slot
+   public:
+    ItemStack slots[INV_SLOTS];  // 0..2 = hotbar, 3..8 = bag
+    int hotbarIndex = 0;         // active hotbar slot
 
     GameInventory();
 
     // Add item, returns leftover count (0 = all added)
-    int  addItem(uint8_t id, int count = 1);
+    int addItem(uint8_t id, int count = 1);
     bool removeItem(uint8_t id, int count = 1);
     bool hasItem(uint8_t id, int count = 1) const;
 
@@ -29,10 +29,9 @@ public:
 
     // Draw full inventory GUI (blocking, returns when closed)
     // returns false if player pressed close
-    bool openGUI(U8G2* u8g2, OneButton* btnL, OneButton* btnR,
-                 OneButton* btnA, OneButton* btnOK);
+    bool openGUI(U8G2* u8g2, OneButton* btnL, OneButton* btnR, OneButton* btnA, OneButton* btnOK);
 
-private:
+   private:
     void drawFullGUI(U8G2* u8g2, int cursor);
 };
 

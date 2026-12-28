@@ -215,8 +215,8 @@ void remFileDir(const char* path) {
     while (file) {
         String filePath = file.path();
         file.close();
-        
-        if(!LittleFS.remove(filePath)) {
+
+        if (!LittleFS.remove(filePath)) {
             Serial.printf("Failed to remove file: %s\n", filePath.c_str());
         } else {
             Serial.printf("Removed file: %s\n", filePath.c_str());
@@ -239,8 +239,10 @@ bool writeFile(const char* path, const char* content) {
 }
 
 bool makeDir(const char* path) {
-    if (LittleFS.mkdir(path)) return true;
-    else return false;
+    if (LittleFS.mkdir(path))
+        return true;
+    else
+        return false;
 }
 
 // Main Application
@@ -255,12 +257,12 @@ void full_factory_reset() {
 
     remFileDir("/bin");
     remFileDir("/cfg");
-    
+
     // Remove the init.lua
     File initLua = LittleFS.open("/init.lua");
     if (initLua) {
         initLua.close();
-        if(!LittleFS.remove("/init.lua")) {
+        if (!LittleFS.remove("/init.lua")) {
             Serial.println("Failed to remove /init.lua");
         } else {
             Serial.println("Removed /init.lua");
@@ -277,7 +279,7 @@ void full_factory_reset() {
     display.drawXBM(48, 7, 32, 40, image_Updating_bits);
     display.sendBuffer();
 
-    for (int i=8; i<=103; i++) {
+    for (int i = 8; i <= 103; i++) {
         display.drawLine(22, 56, i, 56);
         display.sendBuffer();
         vTaskDelay(2 / portTICK_PERIOD_MS);
@@ -306,9 +308,6 @@ void full_factory_reset() {
     // Make dirs
     makeDir("/bin");
     makeDir("/cfg");
-
-    // Make files
-    writeFile("/init.lua", initLua);
 }
 
 // Main

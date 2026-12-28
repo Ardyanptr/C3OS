@@ -4,9 +4,7 @@
 
 bool onStopwatchRunning = true;
 
-enum stopwatchState { IDLE,
-                      RUNNING,
-                      PAUSED };
+enum stopwatchState { IDLE, RUNNING, PAUSED };
 
 stopwatchState stState = IDLE;
 
@@ -26,8 +24,9 @@ void drawStopwatch(unsigned long timeMillis) {
     display.setFont(u8g2_font_6x13_tr);
     display.drawStr((128 - display.getStrWidth(timeStr)) / 2, 37, timeStr);
 
-    const char* action = stState == IDLE ? "OK: Start" :
-                         stState == RUNNING ? "OK: Pause" : "OK: Resume";
+    const char* action = stState == IDLE      ? "OK: Start"
+                         : stState == RUNNING ? "OK: Pause"
+                                              : "OK: Resume";
     DesktopUI::button(display, 8, 46, 55, action, true);
     DesktopUI::button(display, 67, 46, 53, "ACT: Exit");
     display.setFontMode(0);

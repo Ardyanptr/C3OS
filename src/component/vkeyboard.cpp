@@ -2,14 +2,13 @@
 
 VirtualKeyboard* VirtualKeyboard::instance = nullptr;
 
-// ─────────────────────────────────────────────────────────
 // Constructor
-// ─────────────────────────────────────────────────────────
+
 VirtualKeyboard::VirtualKeyboard(U8G2* display, OneButton* up, OneButton* down, OneButton* ok) {
-    u8g2   = display;
-    btnUp  = up;
+    u8g2 = display;
+    btnUp = up;
     btnDown = down;
-    btnOk  = ok;
+    btnOk = ok;
     instance = this;
 
     btnUp->attachClick(onUpClickStatic);
@@ -23,21 +22,20 @@ VirtualKeyboard::VirtualKeyboard(U8G2* display, OneButton* up, OneButton* down, 
     btnOk->attachLongPressStart(onOkLongStatic);
 }
 
-// ─────────────────────────────────────────────────────────
 // run() — blocking call, returns typed string
-// ─────────────────────────────────────────────────────────
+
 String VirtualKeyboard::run() {
-    done       = false;
-    input      = "";
-    col        = 0;
-    row        = 0;
-    smoothCol  = 0.0f;
-    smoothRow  = 0.0f;
-    isUpper    = false;
-    isSymbol   = false;
+    done = false;
+    input = "";
+    col = 0;
+    row = 0;
+    smoothCol = 0.0f;
+    smoothRow = 0.0f;
+    isUpper = false;
+    isSymbol = false;
     cursorVisible = true;
-    lastBlink  = millis();
-    upLongActive   = false;
+    lastBlink = millis();
+    upLongActive = false;
     downLongActive = false;
 
     while (!done) {
@@ -51,12 +49,10 @@ String VirtualKeyboard::run() {
 
         // Fast repeat for left/right column movement
         if (upLongActive || downLongActive) {
-            unsigned long threshold = (repeatCount == 0)
-                ? REPEAT_DELAY_FIRST
-                : REPEAT_DELAY_CONT;
+            unsigned long threshold = (repeatCount == 0) ? REPEAT_DELAY_FIRST : REPEAT_DELAY_CONT;
 
             if (now - lastRepeat > threshold) {
-                if (upLongActive)   onUpClick();
+                if (upLongActive) onUpClick();
                 if (downLongActive) onDownClick();
                 lastRepeat = now;
                 repeatCount++;
@@ -80,18 +76,16 @@ String VirtualKeyboard::run() {
     return input;
 }
 
-// ─────────────────────────────────────────────────────────
 // getKey — returns key char for current layout
-// ─────────────────────────────────────────────────────────
+
 char VirtualKeyboard::getKey(int r, int c) {
     if (isSymbol) return layoutSymbol[r][c];
-    if (isUpper)  return layoutUpper[r][c];
+    if (isUpper) return layoutUpper[r][c];
     return layoutLower[r][c];
 }
 
-// ─────────────────────────────────────────────────────────
 // drawKeyboard
-// ─────────────────────────────────────────────────────────
+
 void VirtualKeyboard::drawKeyboard() {
     u8g2->clearBuffer();
     drawInputBar();
@@ -119,9 +113,12 @@ void VirtualKeyboard::drawInputBar() {
 
     // Mode indicator (top right)
     u8g2->setFont(u8g2_font_4x6_tr);
-    if (isSymbol)     u8g2->drawStr(116, 8, "SYM");
-    else if (isUpper) u8g2->drawStr(116, 8, "CAP");
-    else              u8g2->drawStr(116, 8, "abc");
+    if (isSymbol)
+        u8g2->drawStr(116, 8, "SYM");
+    else if (isUpper)
+        u8g2->drawStr(116, 8, "CAP");
+    else
+        u8g2->drawStr(116, 8, "abc");
 
     u8g2->setDrawColor(1);
 
@@ -135,12 +132,11 @@ void VirtualKeyboard::drawKeys() {
 
     for (int r = 0; r < ROWS; r++) {
         for (int c = 0; c < COLS; c++) {
-
             // Special row (row 4)
-            if (r == 4) continue; // handled separately below
+            if (r == 4) continue;  // handled separately below
 
             char key = getKey(r, c);
-            char buf[2] = { key, 0 };
+            char buf[2] = {key, 0};
 
             int px = START_X + c * (KEY_W + 1);
             int py = START_Y + r * (KEY_H + 2);
@@ -160,7 +156,7 @@ void VirtualKeyboard::drawKeys() {
         }
     }
 
-    // ─── Special row (row 4) ────────────────────────────
+    // Special row (row 4)
     // [SHIFT/SYM 11px] [SPACE 84px] [DEL 11px]
     // col 0 = SHIFT/SYM
     // col 1..8 = SPACE
@@ -192,7 +188,7 @@ void VirtualKeyboard::drawKeys() {
         bool sel = (col >= 1 && col <= 8 && row == 4);
         int spaceX = START_X + 1 * (KEY_W + 1);
         int spaceW = 8 * (KEY_W + 1) - 1;
-        int py     = rowY;
+        int py = rowY;
         u8g2->setFont(u8g2_font_4x6_tr);
         if (sel) {
             u8g2->setDrawColor(1);
@@ -230,7 +226,7 @@ void VirtualKeyboard::drawKeys() {
         int sCol = col;
 
         float cursorX, cursorY;
-        int   cursorW;
+        int cursorW;
 
         if (sRow == 4) {
             if (sCol == 0) {
@@ -257,14 +253,13 @@ void VirtualKeyboard::drawKeys() {
 
         // Thick frame = draw frame + inner frame
         u8g2->setDrawColor(1);
-        u8g2->drawFrame((int)cursorX,     (int)cursorY,     cursorW,     KEY_H + 2);
+        u8g2->drawFrame((int)cursorX, (int)cursorY, cursorW, KEY_H + 2);
         u8g2->drawFrame((int)cursorX - 1, (int)cursorY - 1, cursorW + 2, KEY_H + 4);
     }
 }
 
-// ─────────────────────────────────────────────────────────
 // Actions
-// ─────────────────────────────────────────────────────────
+
 void VirtualKeyboard::onUpClick() {
     // Up = move col LEFT
     col--;
@@ -282,9 +277,16 @@ void VirtualKeyboard::onOkClick() {
         // Special row
         if (col == 0) {
             // SHIFT/SYM cycling: abc -> CAP -> SYM -> abc
-            if (!isUpper && !isSymbol)  { isUpper = true;  isSymbol = false; }
-            else if (isUpper)            { isUpper = false; isSymbol = true;  }
-            else                         { isUpper = false; isSymbol = false; }
+            if (!isUpper && !isSymbol) {
+                isUpper = true;
+                isSymbol = false;
+            } else if (isUpper) {
+                isUpper = false;
+                isSymbol = true;
+            } else {
+                isUpper = false;
+                isSymbol = false;
+            }
         } else if (col == 9) {
             // DEL
             if (input.length() > 0) input.remove(input.length() - 1);
@@ -299,9 +301,16 @@ void VirtualKeyboard::onOkClick() {
     if (k == '<') {
         if (input.length() > 0) input.remove(input.length() - 1);
     } else if (k == '*') {
-        if (!isUpper && !isSymbol)  { isUpper = true;  isSymbol = false; }
-        else if (isUpper)            { isUpper = false; isSymbol = true;  }
-        else                         { isUpper = false; isSymbol = false; }
+        if (!isUpper && !isSymbol) {
+            isUpper = true;
+            isSymbol = false;
+        } else if (isUpper) {
+            isUpper = false;
+            isSymbol = true;
+        } else {
+            isUpper = false;
+            isSymbol = false;
+        }
     } else {
         input += k;
     }
@@ -323,18 +332,15 @@ void VirtualKeyboard::onDownLong() {
     if (row > ROWS - 1) row = 0;
 }
 
-void VirtualKeyboard::onOkLong() {
-    done = true;
-}
+void VirtualKeyboard::onOkLong() { done = true; }
 
-// ─────────────────────────────────────────────────────────
 // Long press fast repeat management
-// ─────────────────────────────────────────────────────────
+
 void VirtualKeyboard::onUpLongStartStatic() {
     if (!instance) return;
     instance->upLongActive = true;
-    instance->repeatCount  = 0;
-    instance->lastRepeat   = millis();
+    instance->repeatCount = 0;
+    instance->lastRepeat = millis();
     // Immediately do first row move
     instance->onUpLong();
 }
@@ -342,8 +348,8 @@ void VirtualKeyboard::onUpLongStartStatic() {
 void VirtualKeyboard::onDownLongStartStatic() {
     if (!instance) return;
     instance->downLongActive = true;
-    instance->repeatCount    = 0;
-    instance->lastRepeat     = millis();
+    instance->repeatCount = 0;
+    instance->lastRepeat = millis();
     instance->onDownLong();
 }
 
@@ -355,10 +361,17 @@ void VirtualKeyboard::onDownLongStopStatic() {
     if (instance) instance->downLongActive = false;
 }
 
-// ─────────────────────────────────────────────────────────
 // Static callbacks
-// ─────────────────────────────────────────────────────────
-void VirtualKeyboard::onUpClickStatic()   { if (instance) instance->onUpClick(); }
-void VirtualKeyboard::onDownClickStatic() { if (instance) instance->onDownClick(); }
-void VirtualKeyboard::onOkClickStatic()   { if (instance) instance->onOkClick(); }
-void VirtualKeyboard::onOkLongStatic()    { if (instance) instance->onOkLong(); }
+
+void VirtualKeyboard::onUpClickStatic() {
+    if (instance) instance->onUpClick();
+}
+void VirtualKeyboard::onDownClickStatic() {
+    if (instance) instance->onDownClick();
+}
+void VirtualKeyboard::onOkClickStatic() {
+    if (instance) instance->onOkClick();
+}
+void VirtualKeyboard::onOkLongStatic() {
+    if (instance) instance->onOkLong();
+}

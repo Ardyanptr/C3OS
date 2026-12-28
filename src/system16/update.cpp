@@ -11,51 +11,47 @@
 
 #include "icons/icon.h"
 
-// ─────────────────────────────────────────────────────────────
-//  Constants
-// ─────────────────────────────────────────────────────────────
-static const char *MANIFEST_URL =
+// Constants
+
+static const char* MANIFEST_URL =
     "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/cfg/update.json";
 
-static const char *LOCAL_CFG = "/cfg/update.json";
-static const char *PENDING_FILE = "/cfg/pending_update.json";
-static const char *TMP_DIR = "/tmp";
+static const char* LOCAL_CFG = "/cfg/update.json";
+static const char* PENDING_FILE = "/cfg/pending_update.json";
+static const char* TMP_DIR = "/tmp";
 
 static const uint32_t HTTP_TIMEOUT_MS = 15000;
 static const uint32_t WIFI_PORTAL_TIMEOUT = 30;
 static const size_t CHUNK_SIZE = 512;
 
-// ─────────────────────────────────────────────────────────────
-//  Static state
-//  OneButton only accepts plain void(*)() — no lambda captures.
-//  We store everything we need in module-level statics instead.
-// ─────────────────────────────────────────────────────────────
+// Static state
+// OneButton only accepts plain void(*)() — no lambda captures.
+// We store everything we need in module-level statics instead.
+
 static bool updater_Running = false;
 static String s_remoteVer = "";
 static DynamicJsonDocument s_remoteDoc(4096);
 
-// ─────────────────────────────────────────────────────────────
-//  Semver
-// ─────────────────────────────────────────────────────────────
+// Semver
+
 struct SemVer {
     int major, minor, patch;
 };
 
-static SemVer parseSemVer(const String &s) {
+static SemVer parseSemVer(const String& s) {
     SemVer v = {0, 0, 0};
     sscanf(s.c_str(), "%d.%d.%d", &v.major, &v.minor, &v.patch);
     return v;
 }
-static bool semverNewer(const SemVer &r, const SemVer &l) {
+static bool semverNewer(const SemVer& r, const SemVer& l) {
     if (r.major != l.major) return r.major > l.major;
     if (r.minor != l.minor) return r.minor > l.minor;
     return r.patch > l.patch;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  SHA256
-// ─────────────────────────────────────────────────────────────
-static String sha256File(const String &path) {
+// SHA256
+
+static String sha256File(const String& path) {
     File f = LittleFS.open(path, "r");
     if (!f) return "";
 
@@ -86,28 +82,26 @@ static String sha256File(const String &path) {
     return hex;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  FS helpers
-// ─────────────────────────────────────────────────────────────
+// FS helpers
+
 static void ensureTmpDir() {
     if (!LittleFS.exists(TMP_DIR)) LittleFS.mkdir(TMP_DIR);
 }
 
-static bool commitStaging(const String &staging, const String &final_) {
+static bool commitStaging(const String& staging, const String& final_) {
     if (LittleFS.exists(final_)) LittleFS.remove(final_);
     return LittleFS.rename(staging, final_);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Download → staging
-//  - WDT reset every chunk
-//  - hard timeout guard (no data for N ms = abort)
-//  - optional progress callback(bytesWritten, contentLength)
-// ─────────────────────────────────────────────────────────────
-static const uint32_t STALL_TIMEOUT_MS = 8000; // abort if no data for 8s
+// Download → staging
+// - WDT reset every chunk
+// - hard timeout guard (no data for N ms = abort)
+// - optional progress callback(bytesWritten, contentLength)
 
-static int32_t downloadToStaging(WiFiClientSecure &client, const String &url,
-                                 const String &stagingPath, size_t maxBytes = 256 * 1024,
+static const uint32_t STALL_TIMEOUT_MS = 8000;  // abort if no data for 8s
+
+static int32_t downloadToStaging(WiFiClientSecure& client, const String& url,
+                                 const String& stagingPath, size_t maxBytes = 256 * 1024,
                                  void (*onProgress)(int32_t, int32_t) = nullptr) {
     HTTPClient http;
     http.setTimeout(HTTP_TIMEOUT_MS);
@@ -125,7 +119,7 @@ static int32_t downloadToStaging(WiFiClientSecure &client, const String &url,
         return -1;
     }
 
-    int32_t contentLen = http.getSize(); // -1 if chunked, that's fine
+    int32_t contentLen = http.getSize();  // -1 if chunked, that's fine
 
     File f = LittleFS.open(stagingPath, "w");
     if (!f) {
@@ -134,7 +128,7 @@ static int32_t downloadToStaging(WiFiClientSecure &client, const String &url,
         return -1;
     }
 
-    WiFiClient *stream = http.getStreamPtr();
+    WiFiClient* stream = http.getStreamPtr();
     uint8_t buf[CHUNK_SIZE];
     int32_t total = 0;
     uint32_t lastData = millis();
@@ -197,12 +191,11 @@ static int32_t downloadToStaging(WiFiClientSecure &client, const String &url,
     return total;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  UI helpers — modern, centred, no ornaments
-// ─────────────────────────────────────────────────────────────
+// UI helpers — modern, centred, no ornaments
+
 static void uiRule(uint8_t y) { display.drawHLine(16, y, 96); }
 
-static void uiStatus(const char *title, const char *sub = nullptr) {
+static void uiStatus(const char* title, const char* sub = nullptr) {
     display.clearBuffer();
     display.setFontMode(1);
     display.setBitmapMode(1);
@@ -217,7 +210,7 @@ static void uiStatus(const char *title, const char *sub = nullptr) {
 }
 
 // step/total = file index, bytesNow/bytesTotal = live byte progress within file
-static void uiStageProgress(const char *filename, uint8_t step, uint8_t total, int32_t bytesNow = 0,
+static void uiStageProgress(const char* filename, uint8_t step, uint8_t total, int32_t bytesNow = 0,
                             int32_t bytesTotal = -1) {
     display.clearBuffer();
     display.setFontMode(1);
@@ -271,24 +264,24 @@ static void uiStageProgress(const char *filename, uint8_t step, uint8_t total, i
     display.sendBuffer();
 }
 
-static void uiError(const char *msg) {
+static void uiError(const char* msg) {
     display.clearBuffer();
     display.setFontMode(1);
     display.setBitmapMode(1);
 
     display.setFont(u8g2_font_helvB08_tr);
-    const char *t = "UPDATE FAILED";
+    const char* t = "UPDATE FAILED";
     display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
     uiRule(18);
 
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr((128 - display.getStrWidth(msg)) / 2, 30, msg);
-    const char *n = "No changes applied.";
+    const char* n = "No changes applied.";
     display.drawStr((128 - display.getStrWidth(n)) / 2, 40, n);
     uiRule(46);
 
     display.drawRFrame(44, 52, 40, 10, 2);
-    const char *ok = "OK";
+    const char* ok = "OK";
     display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
     display.sendBuffer();
 
@@ -302,19 +295,19 @@ static void uiWiFiError() {
     display.setBitmapMode(1);
 
     display.setFont(u8g2_font_helvB08_tr);
-    const char *t = "NO CONNECTION";
+    const char* t = "NO CONNECTION";
     display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
     uiRule(18);
 
     display.setFont(u8g2_font_4x6_tr);
-    const char *l1 = "Could not reach server.";
-    const char *l2 = "Check WiFi, try again.";
+    const char* l1 = "Could not reach server.";
+    const char* l2 = "Check WiFi, try again.";
     display.drawStr((128 - display.getStrWidth(l1)) / 2, 30, l1);
     display.drawStr((128 - display.getStrWidth(l2)) / 2, 40, l2);
     uiRule(46);
 
     display.drawRFrame(44, 52, 40, 10, 2);
-    const char *ok = "OK";
+    const char* ok = "OK";
     display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
     display.sendBuffer();
 
@@ -322,9 +315,8 @@ static void uiWiFiError() {
     btnOK.attachLongPressStart(nullptr);
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Circular spinner + dot progress — used during boot apply
-// ─────────────────────────────────────────────────────────────
+// Circular spinner + dot progress — used during boot apply
+
 static void uiDrawSpinner(uint8_t angle) {
     const int8_t CX = 64, CY = 32, R = 10;
     const float STEP = 6.2832f / 8.0f;
@@ -352,7 +344,7 @@ static void uiApplyScreen(uint8_t step, uint8_t total, uint8_t spinAngle) {
     uiDrawSpinner(spinAngle);
 
     display.setFont(u8g2_font_4x6_tr);
-    const char *label = (step >= total) ? "Done" : "Applying update...";
+    const char* label = (step >= total) ? "Done" : "Applying update...";
     display.drawStr((128 - display.getStrWidth(label)) / 2, 52, label);
 
     // dot row — 5 dots centred
@@ -369,11 +361,10 @@ static void uiApplyScreen(uint8_t step, uint8_t total, uint8_t spinAngle) {
     display.sendBuffer();
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Stage all files
-// ─────────────────────────────────────────────────────────────
+// Stage all files
+
 // module-level context for progress callback (no lambda capture needed)
-static const char *s_progressFilename = "";
+static const char* s_progressFilename = "";
 static uint8_t s_progressStep = 0;
 static uint8_t s_progressTotal = 0;
 
@@ -383,14 +374,14 @@ static void onDownloadProgress(int32_t now, int32_t total) {
     esp_task_wdt_reset();
 }
 
-static bool stageAllFiles(WiFiClientSecure &client, JsonArray &fileList, uint8_t total) {
+static bool stageAllFiles(WiFiClientSecure& client, JsonArray& fileList, uint8_t total) {
     ensureTmpDir();
     uint8_t idx = 0;
 
     for (JsonObject item : fileList) {
-        const char *lp = item["local_path"] | "";
-        const char *url = item["url"] | "";
-        const char *sha = item["sha256"] | "";
+        const char* lp = item["local_path"] | "";
+        const char* url = item["url"] | "";
+        const char* sha = item["sha256"] | "";
 
         if (!strlen(lp) || !strlen(url)) {
             idx++;
@@ -410,8 +401,7 @@ static bool stageAllFiles(WiFiClientSecure &client, JsonArray &fileList, uint8_t
 
         if (downloadToStaging(client, url, sp, 256 * 1024, onDownloadProgress) < 0) {
             uiError("Download failed.");
-            for (uint8_t j = 0; j <= idx; j++)
-                LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
+            for (uint8_t j = 0; j <= idx; j++) LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
             return false;
         }
 
@@ -421,8 +411,7 @@ static bool stageAllFiles(WiFiClientSecure &client, JsonArray &fileList, uint8_t
             esp_task_wdt_reset();
             if (!sha256File(sp).equalsIgnoreCase(sha)) {
                 uiError("Hash mismatch!");
-                for (uint8_t j = 0; j <= idx; j++)
-                    LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
+                for (uint8_t j = 0; j <= idx; j++) LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
                 return false;
             }
         }
@@ -433,16 +422,15 @@ static bool stageAllFiles(WiFiClientSecure &client, JsonArray &fileList, uint8_t
     return true;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Write pending manifest
-// ─────────────────────────────────────────────────────────────
-static bool writePendingManifest(JsonArray &fileList) {
+// Write pending manifest
+
+static bool writePendingManifest(JsonArray& fileList) {
     DynamicJsonDocument pending(4096);
     JsonArray arr = pending.createNestedArray("files");
 
     uint8_t idx = 0;
     for (JsonObject item : fileList) {
-        const char *lp = item["local_path"] | "";
+        const char* lp = item["local_path"] | "";
         if (!strlen(lp)) {
             idx++;
             continue;
@@ -465,9 +453,8 @@ static bool writePendingManifest(JsonArray &fileList) {
     return true;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Install callback — plain function, reads from statics
-// ─────────────────────────────────────────────────────────────
+// Install callback — plain function, reads from statics
+
 static void onInstallPressed() {
     uiStatus("Staging...", "Do not power off");
     esp_task_wdt_reset();
@@ -477,13 +464,12 @@ static void onInstallPressed() {
 
     JsonArray fileList = s_remoteDoc["updates_file"].as<JsonArray>();
     uint8_t total = 0;
-    for (auto _ : fileList)
-        total++;
+    for (auto _ : fileList) total++;
 
     if (!stageAllFiles(sc, fileList, total)) return;
 
     if (s_remoteDoc.containsKey("updates_config")) {
-        const char *cfgUrl = s_remoteDoc["updates_config"]["url"] | "";
+        const char* cfgUrl = s_remoteDoc["updates_config"]["url"] | "";
         if (strlen(cfgUrl)) {
             uiStatus("Staging config...");
             if (downloadToStaging(sc, cfgUrl, String(TMP_DIR) + "/upd_cfg", 8192) < 0) {
@@ -504,21 +490,21 @@ static void onInstallPressed() {
     display.setBitmapMode(1);
 
     display.setFont(u8g2_font_helvB08_tr);
-    const char *title = "READY TO INSTALL";
+    const char* title = "READY TO INSTALL";
     display.drawStr((128 - display.getStrWidth(title)) / 2, 12, title);
     uiRule(16);
 
     display.setFont(u8g2_font_4x6_tr);
     String vl = "v" + s_remoteVer + " staged";
     display.drawStr((128 - display.getStrWidth(vl.c_str())) / 2, 28, vl.c_str());
-    const char *note = "Will apply on next boot.";
+    const char* note = "Will apply on next boot.";
     display.drawStr((128 - display.getStrWidth(note)) / 2, 38, note);
     uiRule(44);
 
     display.drawRFrame(4, 52, 56, 10, 2);
     display.drawRFrame(68, 52, 56, 10, 2);
-    const char *rb = "Reboot Now";
-    const char *lt = "Later";
+    const char* rb = "Reboot Now";
+    const char* lt = "Later";
     display.drawStr(4 + (56 - display.getStrWidth(rb)) / 2, 60, rb);
     display.drawStr(68 + (56 - display.getStrWidth(lt)) / 2, 60, lt);
     display.sendBuffer();
@@ -527,9 +513,8 @@ static void onInstallPressed() {
     btnOK.attachLongPressStart([]() { updater_Running = false; });
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Homepage
-// ─────────────────────────────────────────────────────────────
+// Homepage
+
 static void updateHomepage() {
     uiStatus("Checking...");
 
@@ -570,17 +555,17 @@ static void updateHomepage() {
         display.setFontMode(1);
         display.setBitmapMode(1);
         display.setFont(u8g2_font_helvB08_tr);
-        const char *t = "UP TO DATE";
+        const char* t = "UP TO DATE";
         display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
         uiRule(18);
         display.setFont(u8g2_font_4x6_tr);
         String cv = "v" + localVer;
         display.drawStr((128 - display.getStrWidth(cv.c_str())) / 2, 30, cv.c_str());
-        const char *n = "No action needed.";
+        const char* n = "No action needed.";
         display.drawStr((128 - display.getStrWidth(n)) / 2, 40, n);
         uiRule(46);
         display.drawRFrame(44, 52, 40, 10, 2);
-        const char *ok = "OK";
+        const char* ok = "OK";
         display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
         display.sendBuffer();
         btnOK.attachClick([]() { updater_Running = false; });
@@ -593,7 +578,7 @@ static void updateHomepage() {
     display.setFontMode(1);
     display.setBitmapMode(1);
     display.setFont(u8g2_font_helvB08_tr);
-    const char *t = "UPDATE AVAILABLE";
+    const char* t = "UPDATE AVAILABLE";
     display.drawStr((128 - display.getStrWidth(t)) / 2, 12, t);
     uiRule(16);
     display.setFont(u8g2_font_4x6_tr);
@@ -601,13 +586,13 @@ static void updateHomepage() {
     String ov = "Current v" + localVer;
     display.drawStr((128 - display.getStrWidth(nv.c_str())) / 2, 26, nv.c_str());
     display.drawStr((128 - display.getStrWidth(ov.c_str())) / 2, 35, ov.c_str());
-    const char *hint = "Hold OK to skip";
+    const char* hint = "Hold OK to skip";
     display.drawStr((128 - display.getStrWidth(hint)) / 2, 44, hint);
     uiRule(47);
     display.drawRFrame(4, 52, 56, 10, 2);
     display.drawRFrame(68, 52, 56, 10, 2);
-    const char *inst = "INSTALL";
-    const char *skip = "Skip";
+    const char* inst = "INSTALL";
+    const char* skip = "Skip";
     display.drawStr(4 + (56 - display.getStrWidth(inst)) / 2, 60, inst);
     display.drawStr(68 + (56 - display.getStrWidth(skip)) / 2, 60, skip);
     display.sendBuffer();
@@ -616,9 +601,8 @@ static void updateHomepage() {
     btnOK.attachLongPressStart([]() { updater_Running = false; });
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Boot-time apply with spinner UI
-// ─────────────────────────────────────────────────────────────
+// Boot-time apply with spinner UI
+
 void applyPendingUpdate() {
     if (!LittleFS.exists(PENDING_FILE)) return;
 
@@ -635,8 +619,7 @@ void applyPendingUpdate() {
 
     JsonArray files = doc["files"].as<JsonArray>();
     uint8_t total = 0;
-    for (auto _ : files)
-        total++;
+    for (auto _ : files) total++;
 
     uint8_t step = 0, spinAngle = 0;
 
@@ -670,9 +653,8 @@ void applyPendingUpdate() {
     display.sendBuffer();
 }
 
-// ─────────────────────────────────────────────────────────────
-//  Entry point
-// ─────────────────────────────────────────────────────────────
+// Entry point
+
 void proceedUpdate() {
     updater_Running = true;
     btnOK.attachClick(nullptr);

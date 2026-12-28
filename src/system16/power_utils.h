@@ -14,7 +14,7 @@ namespace PowerUtils {
 inline float getInternalVoltage() {
     // This is a rough estimation of the system rail voltage using the internal Hall sensor/Vref
     // On C3, it's not as accurate as an external ADC divider, but better than nothing.
-    return 3.3f; // Placeholder for baseline
+    return 3.3f;  // Placeholder for baseline
 }
 
 /**
@@ -36,4 +36,4 @@ inline uint8_t mapLiPoToPercent(float voltage) {
     return 0;
 }
 
-} // namespace PowerUtils
+}  // namespace PowerUtils

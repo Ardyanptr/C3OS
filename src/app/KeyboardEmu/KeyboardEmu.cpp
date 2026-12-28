@@ -34,12 +34,12 @@ static void rp2040TypeText(const char* text) {
 }
 
 static void rp2040KeyCombo(uint8_t mod, char key) {
-    uint8_t buf[] = { 0x21, mod, (uint8_t)key };
+    uint8_t buf[] = {0x21, mod, (uint8_t)key};
     RP2040Link::rp2040Send(buf, 3);
 }
 
 static void rp2040Enter() {
-    uint8_t cmd[] = { 0x22 };
+    uint8_t cmd[] = {0x22};
     RP2040Link::rp2040Send(cmd, 1);
 }
 
@@ -56,35 +56,33 @@ enum Preset {
 };
 
 static const char* presetNames[] = {
-    "Win+R -> cmd",
-    "Win+R -> notepad",
-    "Win+R -> calc",
-    "Win+R -> Rick Roll",
-    "Lock PC (Win+L)",
-    "Task Manager",
-    "Type 'Hello World!'",
-    "Type Custom...",
+    "Win+R -> cmd",    "Win+R -> notepad", "Win+R -> calc",       "Win+R -> Rick Roll",
+    "Lock PC (Win+L)", "Task Manager",     "Type 'Hello World!'", "Type Custom...",
 };
 
 static void executeRP2040Preset(Preset p) {
     switch (p) {
         case PRESET_WINR_CMD:
-            rp2040KeyCombo(0x08, 'r'); delay(300);
+            rp2040KeyCombo(0x08, 'r');
+            delay(300);
             rp2040TypeText("cmd");
             rp2040Enter();
             break;
         case PRESET_WINR_NOTEPAD:
-            rp2040KeyCombo(0x08, 'r'); delay(300);
+            rp2040KeyCombo(0x08, 'r');
+            delay(300);
             rp2040TypeText("notepad");
             rp2040Enter();
             break;
         case PRESET_WINR_CALC:
-            rp2040KeyCombo(0x08, 'r'); delay(300);
+            rp2040KeyCombo(0x08, 'r');
+            delay(300);
             rp2040TypeText("calc");
             rp2040Enter();
             break;
         case PRESET_RICKROLL:
-            rp2040KeyCombo(0x08, 'r'); delay(300);
+            rp2040KeyCombo(0x08, 'r');
+            delay(300);
             rp2040TypeText("https://youtu.be/dQw4w9WgXcQ");
             rp2040Enter();
             break;
@@ -103,13 +101,9 @@ static void executeRP2040Preset(Preset p) {
 }
 
 static void attachHandlers() {
-    btnUp.attachClick([]() {
-        sel = (sel - 1 + PRESET_COUNT) % PRESET_COUNT;
-    });
+    btnUp.attachClick([]() { sel = (sel - 1 + PRESET_COUNT) % PRESET_COUNT; });
 
-    btnDown.attachClick([]() {
-        sel = (sel + 1) % PRESET_COUNT;
-    });
+    btnDown.attachClick([]() { sel = (sel + 1) % PRESET_COUNT; });
 
     btnOK.attachClick([]() {
         if (sel == PRESET_TYPE_CUSTOM) {
@@ -130,9 +124,7 @@ static void attachHandlers() {
 
     btnAction.attachClick([]() {});
 
-    btnAction.attachLongPressStart([]() {
-        running = false;
-    });
+    btnAction.attachLongPressStart([]() { running = false; });
 }
 
 void runKeyboardEmu() {
@@ -169,7 +161,7 @@ void runKeyboardEmu() {
 
             display.setFont(u8g2_font_4x6_tr);
             display.drawStr(3, y, presetNames[i]);
-            
+
             y += 9;
         }
 

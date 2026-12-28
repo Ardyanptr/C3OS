@@ -70,8 +70,10 @@ static void drawStory(const std::vector<String>& lines) {
 
     if (!lines.empty()) {
         int total = (int)lines.size();
-        int barH = std::max(4, (visibleLines_OnlineStory * 60) / std::max(total, visibleLines_OnlineStory));
-        int barY = map(scrollY_OnlineStory, 0, std::max(0, total - visibleLines_OnlineStory), 0, 60 - barH);
+        int barH = std::max(
+            4, (visibleLines_OnlineStory * 60) / std::max(total, visibleLines_OnlineStory));
+        int barY = map(scrollY_OnlineStory, 0, std::max(0, total - visibleLines_OnlineStory), 0,
+                       60 - barH);
         display.drawFrame(124, 0, 4, 64);
         display.drawBox(125, barY, 2, barH);
     }
@@ -136,9 +138,7 @@ static void handleOnHome() {
     btnOK.attachLongPressStart([]() { drawMenu(); });
 }
 
-void runOnlineStory() {
-    handleOnHome();
-}
+void runOnlineStory() { handleOnHome(); }
 
 static void detachAllOnlineStoryButtons() {
     btnUp.reset();

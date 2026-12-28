@@ -3,12 +3,7 @@
 #include <vector>
 #include "system16/app.h"
 
-enum ProcessState {
-    PROC_RUNNING,
-    PROC_BACKGROUND,
-    PROC_FINISHED,
-    PROC_KILLED
-};
+enum ProcessState { PROC_RUNNING, PROC_BACKGROUND, PROC_FINISHED, PROC_KILLED };
 
 struct Process {
     int id;
@@ -21,7 +16,7 @@ struct Process {
 };
 
 class ProcessManager {
-public:
+   public:
     static ProcessManager& instance() {
         static ProcessManager inst;
         return inst;
@@ -31,14 +26,14 @@ public:
     void killProcess(int id);
     void setForeground(int id);
     int getForegroundId() { return foregroundId; }
-    
+
     std::vector<Process*>& getProcesses() { return processes; }
-    
+
     void update();
 
-private:
+   private:
     ProcessManager() : nextId(1), foregroundId(-1) {}
-    
+
     std::vector<Process*> processes;
     int nextId;
     int foregroundId;

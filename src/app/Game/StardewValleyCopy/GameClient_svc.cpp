@@ -59,7 +59,8 @@ void GameClient_svc::runGame() {
         appHeartBeat();
 
         // EXIT LOGIC
-        if (digitalRead(pinA) == LOW && digitalRead(pinOK) == LOW) isGameRunning_StardewValleyCopy = false;
+        if (digitalRead(pinA) == LOW && digitalRead(pinOK) == LOW)
+            isGameRunning_StardewValleyCopy = false;
 
         // INPUT MOVEMENT
         float speed = 1.5;

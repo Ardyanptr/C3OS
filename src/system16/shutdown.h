@@ -1,4 +1,5 @@
 #pragma once
+#include "system16/prism/Prism.h"
 #include <Arduino.h>
 #include <OneButton.h>
 #include <U8g2lib.h>
@@ -23,6 +24,7 @@ extern void drawMenu();
 // the ACTION button. Services are stopped, the radios are cut and the ESP32-C3
 // goes into deep sleep with the ACTION pin armed as wake source.
 inline void safe_shutdown() {
+    Prism::shutdown();
     sendCommand("avr32:blink");
 
     animateShutdown("Shutting down...");
@@ -62,8 +64,7 @@ inline void safe_shutdown() {
 }
 
 inline void shutdown_now() {
-    DialogChoice choice = confirmDialog("Shutdown?", "Enters deep sleep",
-                                        "ACTION to wake again");
+    DialogChoice choice = confirmDialog("Shutdown?", "Enters deep sleep", "ACTION to wake again");
 
     switch (choice) {
         case DialogChoice::CONFIRM:

@@ -5,20 +5,16 @@
 
 extern PowerManager gPower;
 
-void powerNotifyActivity() {
-    gPower.notifyActivity();
-}
+void powerNotifyActivity() { gPower.notifyActivity(); }
 
-void powerTick() {
-    gPower.loop();
-}
+void powerTick() { gPower.loop(); }
 
 uint8_t getBatteryPercent() {
     static uint32_t startTime = millis();
     uint32_t uptimeMinutes = (millis() - startTime) / 60000;
-     
-    int estimatedDrop = uptimeMinutes / 9; // ~1% every 9 minutes
-    
+
+    int estimatedDrop = uptimeMinutes / 9;  // ~1% every 9 minutes
+
     return (estimatedDrop > 100) ? 0 : (100 - estimatedDrop);
 }
 

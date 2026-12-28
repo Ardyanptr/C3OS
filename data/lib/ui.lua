@@ -1,4 +1,4 @@
----@diagnositc disable: undefined-global
+---@diagnostic disable: undefined-global
 
 local ui = {}
 

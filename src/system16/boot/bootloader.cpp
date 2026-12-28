@@ -3,11 +3,16 @@
 #include <esp_task_wdt.h>
 
 // Static instance for callback access
-BootloaderUI *BootloaderUI::instance = nullptr;
+BootloaderUI* BootloaderUI::instance = nullptr;
 
-BootloaderUI::BootloaderUI(U8G2 *disp, OneButton *up, OneButton *down, OneButton *ok)
-    : display(disp), btnUp(up), btnDown(down), btnOK(ok), selectedIndex(0),
-      startTime(0), menuActive(true) {
+BootloaderUI::BootloaderUI(U8G2* disp, OneButton* up, OneButton* down, OneButton* ok)
+    : display(disp),
+      btnUp(up),
+      btnDown(down),
+      btnOK(ok),
+      selectedIndex(0),
+      startTime(0),
+      menuActive(true) {
     instance = this;
 }
 
@@ -69,18 +74,16 @@ void BootloaderUI::updateUI(unsigned long remaining) {
 void BootloaderUI::handleUp() {
     selectedIndex--;
     if (selectedIndex < 0) selectedIndex = BL_BOOT_COUNT - 1;
-    startTime = millis(); // Reset timeout on activity
+    startTime = millis();  // Reset timeout on activity
 }
 
 void BootloaderUI::handleDown() {
     selectedIndex++;
     if (selectedIndex >= BL_BOOT_COUNT) selectedIndex = 0;
-    startTime = millis(); // Reset timeout on activity
+    startTime = millis();  // Reset timeout on activity
 }
 
-void BootloaderUI::handleOk() {
-    menuActive = false;
-}
+void BootloaderUI::handleOk() { menuActive = false; }
 
 void BootloaderUI::onUpClick() {
     if (instance) instance->handleUp();
@@ -98,15 +101,15 @@ void BootloaderUI::setSelection(BootMode mode) { selectedIndex = (int)mode; }
 
 BootMode BootloaderUI::bootModeFromIndex(int idx) {
     switch (idx) {
-    case 0:
-        return BL_BOOT_NORMAL;
-    case 1:
-        return BL_BOOT_RECOVERY;
-    case 2:
-        return BL_BOOT_DFU;
-    case 3:
-        return BL_BOOT_RCPM;
-    default:
-        return BL_BOOT_NORMAL;
+        case 0:
+            return BL_BOOT_NORMAL;
+        case 1:
+            return BL_BOOT_RECOVERY;
+        case 2:
+            return BL_BOOT_DFU;
+        case 3:
+            return BL_BOOT_RCPM;
+        default:
+            return BL_BOOT_NORMAL;
     }
 }

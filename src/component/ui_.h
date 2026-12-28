@@ -26,8 +26,8 @@ struct Alert {
 inline Alert currentAlert;
 
 // MAX TITLE: 19 CHAR, MAX MESSAGE: 63 CHAR (21 NEWLINE)
-void showAlert(const char *title, const char *message_col1, const char *message_col2,
-               const char *message_col3, AlertCallback cb = nullptr) {
+void showAlert(const char* title, const char* message_col1, const char* message_col2,
+               const char* message_col3, AlertCallback cb = nullptr) {
     strncpy(currentAlert.title, title, sizeof(currentAlert.title) - 1);
     currentAlert.title[sizeof(currentAlert.title) - 1] = 0;
 
@@ -68,4 +68,4 @@ void showAlert(const char *title, const char *message_col1, const char *message_
     });
 }
 
-} // namespace UI
+}  // namespace UI

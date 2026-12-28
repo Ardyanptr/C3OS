@@ -4,14 +4,14 @@
 static void appTaskWrapper(void* param) {
     Process* proc = (Process*)param;
     AppDesc& app = appTable[proc->appIndex];
-    
+
     Serial.printf("[PROC] Starting %s (ID: %d)\n", app.name, proc->id);
-    
+
     // Start with a clean canvas while the launch window stays on the OLED.
     display.clearBuffer();
-    
+
     app.entry();
-    
+
     Serial.printf("[PROC] Finished %s (ID: %d)\n", app.name, proc->id);
     proc->state = PROC_FINISHED;
     vTaskDelete(NULL);
@@ -19,10 +19,11 @@ static void appTaskWrapper(void* param) {
 
 int ProcessManager::launchApp(int appIndex) {
     if (appIndex < 0 || appIndex >= APP_COUNT) return -1;
-    
+
     // Check if already running
     for (auto* proc : processes) {
-        if (proc->appIndex == appIndex && proc->state != PROC_FINISHED && proc->state != PROC_KILLED) {
+        if (proc->appIndex == appIndex && proc->state != PROC_FINISHED &&
+            proc->state != PROC_KILLED) {
             setForeground(proc->id);
             return proc->id;
         }
@@ -40,9 +41,9 @@ int ProcessManager::launchApp(int appIndex) {
                 break;
             }
         }
-        if (toKillId == -1) break; // No background processes left
-        
-        Serial.printf("[LMK] Killing background process %s (ID: %d) to free memory\n", 
+        if (toKillId == -1) break;  // No background processes left
+
+        Serial.printf("[LMK] Killing background process %s (ID: %d) to free memory\n",
                       toKillName.c_str(), toKillId);
         killProcess(toKillId);
     }
@@ -55,17 +56,12 @@ int ProcessManager::launchApp(int appIndex) {
     proc->startTime = millis();
     proc->lastHeartbeat = millis();
     proc->handle = NULL;
-    
+
     processes.push_back(proc);
 
-    BaseType_t res = xTaskCreate(
-        appTaskWrapper,
-        proc->name,
-        8192, // Increased stack for apps
-        (void*)proc,
-        1,
-        &proc->handle
-    );
+    BaseType_t res = xTaskCreate(appTaskWrapper, proc->name,
+                                 8192,  // Increased stack for apps
+                                 (void*)proc, 1, &proc->handle);
 
     if (res != pdPASS) {
         processes.pop_back();
@@ -93,6 +89,7 @@ void ProcessManager::killProcess(int id) {
 }
 
 void ProcessManager::setForeground(int id) {
+    if (id == -1) foregroundId = -1;
     for (auto* proc : processes) {
         if (proc->id == id) {
             proc->state = PROC_RUNNING;
@@ -110,7 +107,7 @@ void ProcessManager::setForeground(int id) {
 
 void ProcessManager::update() {
     // Cleanup finished processes
-    for (auto it = processes.begin(); it != processes.end(); ) {
+    for (auto it = processes.begin(); it != processes.end();) {
         if ((*it)->state == PROC_FINISHED || (*it)->state == PROC_KILLED) {
             if (foregroundId == (*it)->id) foregroundId = -1;
             delete *it;
@@ -123,7 +120,7 @@ void ProcessManager::update() {
 
 static bool isCurrentTaskForeground() {
     int fgId = ProcessManager::instance().getForegroundId();
-    if (fgId == -1) return true; // System Home
+    if (fgId == -1) return true;  // System Home
 
     TaskHandle_t current = xTaskGetCurrentTaskHandle();
     auto& procs = ProcessManager::instance().getProcesses();
@@ -132,7 +129,7 @@ static bool isCurrentTaskForeground() {
             return p->id == fgId;
         }
     }
-    return true; // System services
+    return true;  // System services
 }
 
 void C3OSDisplay::sendBuffer() {
@@ -146,8 +143,8 @@ void C3OSDisplay::sendBuffer() {
 }
 
 void C3OSDisplay::sendChangedBuffer(bool forceFull) {
-    if (!isCurrentTaskForeground() ||
-        xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+    if (!isCurrentTaskForeground() || xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) != pdTRUE)
+        return;
 
     const uint8_t* frame = getBufferPtr();
     if (forceFull || !lastFrameValid) {

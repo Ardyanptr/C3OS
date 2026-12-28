@@ -1,5 +1,6 @@
 #include "UI/desktop.h"
 #include "FileManager.h"
+#include "PrismLauncher.h"
 
 #include <LittleFS.h>
 #include <vector>
@@ -12,10 +13,9 @@
 
 Chip8 myChip8;
 
-
 struct FileItem {
-    char   name[64];
-    bool   isDir;
+    char name[64];
+    bool isDir;
     size_t size;
 };
 
@@ -23,9 +23,9 @@ enum FM_Mode { MODE_DRIVES, MODE_FILES, MODE_ESP8266_FILES };
 static FM_Mode fmMode = MODE_DRIVES;
 
 static char currentPath[128] = "/";
-static int  cursor           = 0;
-static bool exitManager      = false;
-static int  itemCount        = 0;
+static int cursor = 0;
+static bool exitManager = false;
+static int itemCount = 0;
 
 static const int LINE_H = 12;
 static const int VISIBLE_LINES = 4;
@@ -33,6 +33,7 @@ static const int VISIBLE_LINES = 4;
 static std::vector<FileItem> fileList;
 static bool redrawNeeded = true;
 static char pendingLua[128] = {0};
+static char pendingPrism[128] = {};
 
 static void scanDirectory() {
     fileList.clear();
@@ -109,8 +110,8 @@ static void scanDirectory() {
         File file = root.openNextFile();
         while (file) {
             FileItem item;
-            const char *full = file.name();
-            const char *nameOnly = strrchr(full, '/');
+            const char* full = file.name();
+            const char* nameOnly = strrchr(full, '/');
             nameOnly = nameOnly ? nameOnly + 1 : full;
             strncpy(item.name, nameOnly, sizeof(item.name) - 1);
             item.name[sizeof(item.name) - 1] = 0;
@@ -125,12 +126,18 @@ static void scanDirectory() {
 }
 
 static void onUp() {
-    if (cursor > 0) cursor--; else cursor = itemCount - 1;
+    if (cursor > 0)
+        cursor--;
+    else
+        cursor = itemCount - 1;
     redrawNeeded = true;
 }
 
 static void onDown() {
-    if (cursor < itemCount - 1) cursor++; else cursor = 0;
+    if (cursor < itemCount - 1)
+        cursor++;
+    else
+        cursor = 0;
     redrawNeeded = true;
 }
 
@@ -150,14 +157,24 @@ static void onOK() {
 
     if (cursor < 0 || cursor >= itemCount) return;
     FileItem& selected = fileList[cursor];
+    if (fmMode == MODE_FILES && String(selected.name).endsWith(".prism")) {
+        int len = snprintf(pendingPrism, sizeof(pendingPrism), "%s%s%s", currentPath,
+                           strcmp(currentPath, "/") ? "/" : "", selected.name);
+        if (len < 0 || len >= (int)sizeof(pendingPrism)) pendingPrism[0] = 0;
+        return;
+    }
 
     if (selected.isDir) {
         if (strcmp(selected.name, "..") == 0) {
-            char *last = strrchr(currentPath, '/');
-            if (last == currentPath) { fmMode = MODE_DRIVES; cursor = 0; }
-            else if (last) { *last = '\0'; }
+            char* last = strrchr(currentPath, '/');
+            if (last == currentPath) {
+                fmMode = MODE_DRIVES;
+                cursor = 0;
+            } else if (last) {
+                *last = '\0';
+            }
         } else {
-            if (currentPath[strlen(currentPath)-1] != '/') strcat(currentPath, "/");
+            if (currentPath[strlen(currentPath) - 1] != '/') strcat(currentPath, "/");
             strcat(currentPath, selected.name);
         }
         cursor = 0;
@@ -165,9 +182,16 @@ static void onOK() {
         redrawNeeded = true;
     } else {
         char full[128];
-        snprintf(full, 128, "%s%s%s", currentPath, currentPath[strlen(currentPath)-1]=='/'?"":"/", selected.name);
-        if (String(selected.name).endsWith(".lua")) { strcpy(pendingLua, full); }
-        else if (String(selected.name).endsWith(".ch8")) { strcpy(pendingLua, "CHIP8:"); strcat(pendingLua, full); }
+        snprintf(full, 128, "%s%s%s", currentPath,
+                 currentPath[strlen(currentPath) - 1] == '/' ? "" : "/", selected.name);
+        // Installed Prism scripts must only run through the permission-limited VM.
+        if (String(full).startsWith("/prism/")) return;
+        if (String(selected.name).endsWith(".lua")) {
+            strcpy(pendingLua, full);
+        } else if (String(selected.name).endsWith(".ch8")) {
+            strcpy(pendingLua, "CHIP8:");
+            strcat(pendingLua, full);
+        }
     }
 }
 
@@ -209,8 +233,9 @@ static void drawUI() {
         }
 
         using DesktopUI::Icon;
-        const Icon ico = fmMode == MODE_DRIVES ? Icon::Grid :
-                         fileList[idx].isDir ? Icon::Folder : Icon::Text;
+        const Icon ico = fmMode == MODE_DRIVES ? Icon::Grid
+                         : fileList[idx].isDir ? Icon::Folder
+                                               : Icon::Text;
         DesktopUI::icon(display, 7, y - 6, ico);
         const bool showSize = !selected && !fileList[idx].isDir;
         display.setClipWindow(18, y - 8, showSize ? 87 : 122, y + 3);
@@ -245,47 +270,61 @@ static void drawUI() {
 }
 
 void runFileManager() {
-    fmMode = MODE_DRIVES; cursor = 0; exitManager = false;
+    fmMode = MODE_DRIVES;
+    cursor = 0;
+    exitManager = false;
     redrawNeeded = true;
     scanDirectory();
 
     btnUp.attachClick(onUp);
     btnDown.attachClick(onDown);
     btnOK.attachClick(onOK);
-    btnOK.attachLongPressStart([](){ exitManager = true; });
+    btnOK.attachLongPressStart([]() { exitManager = true; });
     btnAction.attachClick(onAction);
 
     while (!exitManager) {
         esp_task_wdt_reset();
-        btnUp.tick(); btnDown.tick(); btnOK.tick(); btnAction.tick();
+        btnUp.tick();
+        btnDown.tick();
+        btnOK.tick();
+        btnAction.tick();
 
+        if (pendingPrism[0]) {
+            openPrismPackage(pendingPrism);
+            pendingPrism[0] = 0;
+            scanDirectory();
+            redrawNeeded = true;
+        }
         if (pendingLua[0]) {
             if (strncmp(pendingLua, "CHIP8:", 6) == 0) {
-                 const char *romPath = pendingLua + 6;
-                 myChip8.init(&display);
-                 if (myChip8.loadROM(romPath)) {
-                     myChip8.start();
-                     bool chip8Done = false;
-                     while (!chip8Done) {
-                         btnUp.tick(); btnDown.tick(); btnOK.tick(); btnAction.tick();
-                         if (digitalRead(BUTTON_ACTION) == LOW) {
-                             unsigned long start = millis();
-                             while (digitalRead(BUTTON_ACTION) == LOW) {
-                                 if (millis() - start > 1000) {
-                                     chip8Done = true;
-                                     break;
-                                 }
-                                 delay(10);
-                                 esp_task_wdt_reset();
-                             }
-                         }
-                         delay(20);
-                         esp_task_wdt_reset();
-                     }
-                     myChip8.stop();
-                 }
+                const char* romPath = pendingLua + 6;
+                myChip8.init(&display);
+                if (myChip8.loadROM(romPath)) {
+                    myChip8.start();
+                    bool chip8Done = false;
+                    while (!chip8Done) {
+                        btnUp.tick();
+                        btnDown.tick();
+                        btnOK.tick();
+                        btnAction.tick();
+                        if (digitalRead(BUTTON_ACTION) == LOW) {
+                            unsigned long start = millis();
+                            while (digitalRead(BUTTON_ACTION) == LOW) {
+                                if (millis() - start > 1000) {
+                                    chip8Done = true;
+                                    break;
+                                }
+                                delay(10);
+                                esp_task_wdt_reset();
+                            }
+                        }
+                        delay(20);
+                        esp_task_wdt_reset();
+                    }
+                    myChip8.stop();
+                }
             } else {
-                 runLuaScript(pendingLua);
+                runLuaScript(pendingLua);
             }
             pendingLua[0] = 0;
             delay(200);

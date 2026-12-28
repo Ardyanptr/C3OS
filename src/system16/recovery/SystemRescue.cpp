@@ -11,13 +11,8 @@ OneButton* SystemRescue::_ok = nullptr;
 int SystemRescue::_menuIdx = 0;
 bool SystemRescue::_isRunning = true;
 
-const char* rescueLabels[] = {
-    "1. Quick Check",
-    "2. Clean Junk Files",
-    "3. Factory Reset",
-    "4. Test Buttons/Screen",
-    "5. Restart"
-};
+const char* rescueLabels[] = {"1. Quick Check", "2. Clean Junk Files", "3. Factory Reset",
+                              "4. Test Buttons/Screen", "5. Restart"};
 
 void SystemRescue::run(U8G2* display, OneButton* up, OneButton* down, OneButton* ok) {
     _display = display;
@@ -27,11 +22,11 @@ void SystemRescue::run(U8G2* display, OneButton* up, OneButton* down, OneButton*
     _isRunning = true;
     _menuIdx = 0;
 
-    _up->attachClick([](){ _menuIdx = (_menuIdx - 1 + 5) % 5; });
-    _down->attachClick([](){ _menuIdx = (_menuIdx + 1) % 5; });
-    _ok->attachClick([](){ executeTool((RescueTool)_menuIdx); });
+    _up->attachClick([]() { _menuIdx = (_menuIdx - 1 + 5) % 5; });
+    _down->attachClick([]() { _menuIdx = (_menuIdx + 1) % 5; });
+    _ok->attachClick([]() { executeTool((RescueTool)_menuIdx); });
 
-    while(_isRunning) {
+    while (_isRunning) {
         esp_task_wdt_reset();
         _up->tick();
         _down->tick();
@@ -43,13 +38,13 @@ void SystemRescue::run(U8G2* display, OneButton* up, OneButton* down, OneButton*
 
 void SystemRescue::showToolMenu() {
     _display->clearBuffer();
-    
+
     DesktopUI::titleBar(*_display, 0, 0, 128, "Rescue & Repair");
 
     // Menu List
-    for(int i=0; i<5; i++) {
-        int y = 22 + (i*9);
-        if(i == _menuIdx) {
+    for (int i = 0; i < 5; i++) {
+        int y = 22 + (i * 9);
+        if (i == _menuIdx) {
             _display->drawRBox(3, y - 7, 122, 9, 3);
             _display->setDrawColor(0);
         } else {
@@ -63,12 +58,22 @@ void SystemRescue::showToolMenu() {
 }
 
 void SystemRescue::executeTool(RescueTool tool) {
-    switch(tool) {
-        case TOOL_AUTO_FIX:     doAutoFix(); break;
-        case TOOL_WIPE_CACHE:   doWipeCache(); break;
-        case TOOL_FACTORY_RESET: doFactoryReset(); break;
-        case TOOL_HW_TEST:      doHardwareTest(); break;
-        case TOOL_EXIT:         _isRunning = false; break;
+    switch (tool) {
+        case TOOL_AUTO_FIX:
+            doAutoFix();
+            break;
+        case TOOL_WIPE_CACHE:
+            doWipeCache();
+            break;
+        case TOOL_FACTORY_RESET:
+            doFactoryReset();
+            break;
+        case TOOL_HW_TEST:
+            doHardwareTest();
+            break;
+        case TOOL_EXIT:
+            _isRunning = false;
+            break;
     }
 }
 
@@ -76,25 +81,25 @@ void SystemRescue::doAutoFix() {
     _display->clearBuffer();
     _display->drawStr(10, 20, "Scanning FS...");
     _display->sendBuffer();
-    
+
     bool fsOk = LittleFS.begin(false);
     delay(1000);
-    
-    if(!fsOk) {
+
+    if (!fsOk) {
         _display->drawStr(10, 30, "FS Error! Formatting...");
         _display->sendBuffer();
         LittleFS.format();
     }
-    
+
     _display->drawStr(10, 40, "Checking I2C...");
     _display->sendBuffer();
-    Wire.beginTransmission(0x50); // EEPROM
-    if(Wire.endTransmission() != 0) {
+    Wire.beginTransmission(0x50);  // EEPROM
+    if (Wire.endTransmission() != 0) {
         _display->drawStr(10, 50, "EEPROM Not Found!");
     } else {
         _display->drawStr(10, 50, "EEPROM OK!");
     }
-    
+
     _display->sendBuffer();
     delay(3000);
 }
@@ -103,11 +108,11 @@ void SystemRescue::doWipeCache() {
     _display->clearBuffer();
     _display->drawStr(10, 30, "Cleaning Cache...");
     _display->sendBuffer();
-    
+
     // Simulate cache wipe (delete temp files if they exist)
     LittleFS.remove("/tmp");
     LittleFS.remove("/cache");
-    
+
     delay(1500);
     _display->drawStr(10, 45, "Done! System Cleaned.");
     _display->sendBuffer();
@@ -120,11 +125,11 @@ void SystemRescue::doFactoryReset() {
     _display->drawStr(5, 30, "OK: Confirm");
     _display->drawStr(5, 40, "Up: Cancel");
     _display->sendBuffer();
-    
-    while(true) {
+
+    while (true) {
         esp_task_wdt_reset();
-        if(digitalRead(0) == LOW) return; // UP to cancel
-        if(digitalRead(2) == LOW) {       // OK to confirm
+        if (digitalRead(0) == LOW) return;  // UP to cancel
+        if (digitalRead(2) == LOW) {        // OK to confirm
             _display->clearBuffer();
             _display->drawStr(10, 30, "WIPING FLASH...");
             _display->sendBuffer();
@@ -138,7 +143,7 @@ void SystemRescue::doFactoryReset() {
 
 void SystemRescue::doHardwareTest() {
     bool testing = true;
-    while(testing) {
+    while (testing) {
         esp_task_wdt_reset();
         _display->clearBuffer();
         _display->drawStr(5, 10, "HW Test Mode");
@@ -147,11 +152,11 @@ void SystemRescue::doHardwareTest() {
         _display->drawStr(5, 45, digitalRead(2) == LOW ? "OK: PRESSED" : "OK: RELEASED");
         _display->drawStr(5, 60, "Hold OK to Exit");
         _display->sendBuffer();
-        
+
         static uint32_t holdStart = 0;
-        if(digitalRead(2) == LOW) {
-            if(holdStart == 0) holdStart = millis();
-            if(millis() - holdStart > 2000) testing = false;
+        if (digitalRead(2) == LOW) {
+            if (holdStart == 0) holdStart = millis();
+            if (millis() - holdStart > 2000) testing = false;
         } else {
             holdStart = 0;
         }

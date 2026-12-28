@@ -7,25 +7,25 @@ static int _TOTAL_VAL = 8;
 static bool* _closedPtr = nullptr;
 static GameInventory** _invPtr = nullptr;
 
-// ─── Recipe Table ─────────────────────────────────────────
+// Recipe Table
 // 2x2 grid, row-major. 0 = wildcard/empty
 // [0][1]
 // [2][3]
 const Recipe GameCrafting::recipes[] = {
     // Planks: 1 wood → 4 planks
-    { {ITEM_WOOD, 0, 0, 0},           ITEM_PLANK,   4 },
+    {{ITEM_WOOD, 0, 0, 0}, ITEM_PLANK, 4},
     // Sticks: 2 planks vertical → 4 sticks
-    { {ITEM_PLANK, 0, ITEM_PLANK, 0}, ITEM_STICK,   4 },
+    {{ITEM_PLANK, 0, ITEM_PLANK, 0}, ITEM_STICK, 4},
     // Sword: 2 stone + 1 stick
-    { {ITEM_STONE, 0, ITEM_STONE, 0}, ITEM_SWORD,   1 },  // simplified
+    {{ITEM_STONE, 0, ITEM_STONE, 0}, ITEM_SWORD, 1},  // simplified
     // Pickaxe: stone top row + stick
-    { {ITEM_STONE, ITEM_STONE, 0, ITEM_STICK}, ITEM_PICKAXE, 1 },
+    {{ITEM_STONE, ITEM_STONE, 0, ITEM_STICK}, ITEM_PICKAXE, 1},
     // Axe: stone + stick diagonal
-    { {ITEM_STONE, 0, ITEM_STICK, 0}, ITEM_AXE,     1 },
+    {{ITEM_STONE, 0, ITEM_STICK, 0}, ITEM_AXE, 1},
     // Torch: ore + stick
-    { {ITEM_ORE, 0, ITEM_STICK, 0},   ITEM_TORCH,   4 },
+    {{ITEM_ORE, 0, ITEM_STICK, 0}, ITEM_TORCH, 4},
     // Chest: 4 planks
-    { {ITEM_PLANK, ITEM_PLANK, ITEM_PLANK, ITEM_PLANK}, ITEM_CHEST, 1 },
+    {{ITEM_PLANK, ITEM_PLANK, ITEM_PLANK, ITEM_PLANK}, ITEM_CHEST, 1},
 };
 const int GameCrafting::recipeCount = sizeof(GameCrafting::recipes) / sizeof(Recipe);
 
@@ -42,7 +42,7 @@ void GameCrafting::checkRecipe() {
     output.clear();
     for (int i = 0; i < recipeCount; i++) {
         if (matchRecipe(recipes[i])) {
-            output.id    = recipes[i].outputId;
+            output.id = recipes[i].outputId;
             output.count = recipes[i].outputCount;
             return;
         }
@@ -66,8 +66,8 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
 
     for (int i = 0; i < CRAFT_GRID; i++) {
         int col = i % 2, row = i / 2;
-        int x   = gStartX + col * (gSlotW + 2);
-        int y   = gStartY + row * (gSlotH + 2);
+        int x = gStartX + col * (gSlotW + 2);
+        int y = gStartY + row * (gSlotH + 2);
 
         bool sel = (cursor == i);
         if (sel) {
@@ -77,11 +77,12 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
         u8g2->drawFrame(x, y, gSlotW, gSlotH);
         if (!grid[i].isEmpty()) {
             u8g2->setFont(u8g2_font_5x8_tr);
-            char buf[2] = { itemName(grid[i].id)[0], 0 };
+            char buf[2] = {itemName(grid[i].id)[0], 0};
             u8g2->drawStr(x + 5, y + 10, buf);
             if (grid[i].count > 1) {
                 u8g2->setFont(u8g2_font_4x6_tr);
-                char cnt[3]; snprintf(cnt, 3, "%d", grid[i].count);
+                char cnt[3];
+                snprintf(cnt, 3, "%d", grid[i].count);
                 u8g2->drawStr(x + 11, y + 13, cnt);
             }
         }
@@ -103,11 +104,12 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
         u8g2->drawFrame(ox, oy, gSlotW, gSlotH);
         if (!output.isEmpty()) {
             u8g2->setFont(u8g2_font_5x8_tr);
-            char buf[2] = { itemName(output.id)[0], 0 };
+            char buf[2] = {itemName(output.id)[0], 0};
             u8g2->drawStr(ox + 5, oy + 10, buf);
             if (output.count > 1) {
                 u8g2->setFont(u8g2_font_4x6_tr);
-                char cnt[3]; snprintf(cnt, 3, "%d", output.count);
+                char cnt[3];
+                snprintf(cnt, 3, "%d", output.count);
                 u8g2->drawStr(ox + 11, oy + 13, cnt);
             }
         }
@@ -118,7 +120,8 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
     u8g2->setFont(u8g2_font_4x6_tr);
     if (!output.isEmpty()) {
         u8g2->drawStr(60, 37, itemName(output.id));
-        char cnt[16]; snprintf(cnt, 16, "x%d", output.count);
+        char cnt[16];
+        snprintf(cnt, 16, "x%d", output.count);
         u8g2->drawStr(60, 43, cnt);
     } else {
         u8g2->drawStr(60, 37, "No recipe");
@@ -133,7 +136,7 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
     u8g2->setFont(u8g2_font_4x6_tr);
     u8g2->drawStr(86, 12, "Bag");
     for (int i = 0; i < HOTBAR_SLOTS; i++) {
-        int y   = 14 + i * (iSlotH + 2);
+        int y = 14 + i * (iSlotH + 2);
         bool sel = (cursor == 5 + i);
         if (sel) {
             u8g2->drawBox(iStartX - 1, y - 1, iSlotW + 2, iSlotH + 2);
@@ -142,7 +145,7 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
         u8g2->drawFrame(iStartX, y, iSlotW, iSlotH);
         if (!inv->slots[i].isEmpty()) {
             u8g2->setFont(u8g2_font_4x6_tr);
-            char buf[2] = { itemName(inv->slots[i].id)[0], 0 };
+            char buf[2] = {itemName(inv->slots[i].id)[0], 0};
             u8g2->drawStr(iStartX + 3, y + 8, buf);
         }
         if (sel) u8g2->setDrawColor(1);
@@ -155,15 +158,13 @@ void GameCrafting::drawCraftingGUI(U8G2* u8g2, GameInventory* inv, int cursor) {
     u8g2->sendBuffer();
 }
 
-void GameCrafting::openGUI(U8G2* u8g2,
-                           OneButton* btnL, OneButton* btnR,
-                           OneButton* btnA, OneButton* btnOK,
-                           GameInventory* inv) {
+void GameCrafting::openGUI(U8G2* u8g2, OneButton* btnL, OneButton* btnR, OneButton* btnA,
+                           OneButton* btnOK, GameInventory* inv) {
     // 1. Inisialisasi variabel lokal
     for (int i = 0; i < CRAFT_GRID; i++) grid[i].clear();
     output.clear();
 
-    static int localCursor = 0; // pakai static agar aman dalam callback
+    static int localCursor = 0;  // pakai static agar aman dalam callback
     static bool localClosed = false;
     static GameInventory* localInv = inv;
     localCursor = 0;
@@ -177,18 +178,14 @@ void GameCrafting::openGUI(U8G2* u8g2,
     _invPtr = &localInv;
 
     // 3. Callback Button
-    btnL->attachClick([]() {
-        *_cursorPtr = (*_cursorPtr - 1 + _TOTAL_VAL) % _TOTAL_VAL;
-    });
+    btnL->attachClick([]() { *_cursorPtr = (*_cursorPtr - 1 + _TOTAL_VAL) % _TOTAL_VAL; });
 
-    btnR->attachClick([]() {
-        *_cursorPtr = (*_cursorPtr + 1) % _TOTAL_VAL;
-    });
+    btnR->attachClick([]() { *_cursorPtr = (*_cursorPtr + 1) % _TOTAL_VAL; });
 
     btnA->attachClick([]() {
         int& cur = *_cursorPtr;
         GameInventory* invRef = *_invPtr;
-        
+
         if (cur >= 5) {
             int invIdx = cur - 5;
             if (!invRef->slots[invIdx].isEmpty()) {

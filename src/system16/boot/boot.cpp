@@ -1,3 +1,5 @@
+#include "component/C3EC.h"
+#include "system16/prism/Prism.h"
 #include "boot.h"
 #include <stdarg.h>
 
@@ -113,7 +115,7 @@ static void registerBootService(const char* name, ServiceFunc fn, uint16_t stack
 
 #define SB_BEGIN(label)                                       \
     do {                                                      \
-        char _sb_pre[96];                          \
+        char _sb_pre[96];                                     \
         snprintf(_sb_pre, sizeof(_sb_pre), "> %s...", label); \
         sb_push(_sb_pre);                                     \
         esp_task_wdt_reset();                                 \
@@ -123,7 +125,7 @@ static void registerBootService(const char* name, ServiceFunc fn, uint16_t stack
 
 #define SB_END(status)                                                   \
     do {                                                                 \
-        char _sb_post[96];                                    \
+        char _sb_post[96];                                               \
         snprintf(_sb_post, sizeof(_sb_post), "< %s %lums %s", _sb_label, \
                  (unsigned long)(millis() - _sb_t0), status);            \
         sb_push(_sb_post);                                               \
@@ -132,7 +134,7 @@ static void registerBootService(const char* name, ServiceFunc fn, uint16_t stack
 
 #define SB_NOTE(fmt, ...)                                              \
     do {                                                               \
-        char _sb_note[96];                                  \
+        char _sb_note[96];                                             \
         snprintf(_sb_note, sizeof(_sb_note), "  " fmt, ##__VA_ARGS__); \
         sb_push(_sb_note);                                             \
     } while (0)
@@ -143,8 +145,6 @@ void showSuccessScreen();
 void showFinalErrorScreen();
 bool eepromAvailable();
 
-uint8_t readEEPROM(uint16_t addr);
-void writeEEPROM(uint16_t addr, uint8_t val);
 
 #ifndef max
 #define max(a, b) (((a) > (b)) ? (a) : (b))
@@ -183,7 +183,8 @@ void initEEPROM_Failed() {
         retryCount++;
 
         const unsigned long elapsed = millis() - startTime;
-        const unsigned long remaining = elapsed < RECONNECT_TIMEOUT ? RECONNECT_TIMEOUT - elapsed : 0;
+        const unsigned long remaining =
+            elapsed < RECONNECT_TIMEOUT ? RECONNECT_TIMEOUT - elapsed : 0;
         bootNote("i2c: EEPROM retry %d, %lu ms left", retryCount, remaining);
 
         if (eepromAvailable()) {
@@ -213,60 +214,6 @@ void showFinalErrorScreen() {
         btnOK.tick();
         delay(50);
     }
-}
-
-void initEEPROM() {
-    uint8_t flag = readEEPROM(INIT_FLAG_ADDR);
-
-    if (flag == 0xAA) {
-        Serial.println("EEPROM Already Initialized!");
-        return;
-    }
-
-    uint8_t page[PAGE_SIZE];
-    for (int i = 0; i < PAGE_SIZE; i++) page[i] = 0xFF;
-
-    for (uint16_t addr = 1; addr < EEPROM_SIZE; addr += PAGE_SIZE) {
-        for (uint8_t i = 0; i < PAGE_SIZE; i += 32) {
-            Wire.beginTransmission(EEPROM_ADDR);
-            Wire.write(((addr + i) >> 8) & 0xFF);
-            Wire.write((addr + i) & 0xFF);
-            Wire.write(&page[i], 32);
-            Wire.endTransmission();
-            delay(5);
-        }
-        esp_task_wdt_reset();  // Reset watchdog after each page write
-    }
-
-    writeEEPROM(INIT_FLAG_ADDR, 0xAA);
-    Serial.println("EEPROM initialized");
-}
-
-void writeEEPROM(uint16_t addr, uint8_t val) {
-    if (xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        Wire.beginTransmission(EEPROM_ADDR);
-        Wire.write((addr >> 8) & 0xFF);
-        Wire.write(addr & 0xFF);
-        Wire.write(val);
-        Wire.endTransmission();
-        xSemaphoreGive(i2cMutex);
-        delay(5);
-    }
-}
-
-uint8_t readEEPROM(uint16_t addr) {
-    uint8_t val = 0xFF;
-    if (xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        Wire.beginTransmission(EEPROM_ADDR);
-        Wire.write((addr >> 8) & 0xFF);
-        Wire.write(addr & 0xFF);
-        Wire.endTransmission();
-
-        Wire.requestFrom(EEPROM_ADDR, 1);
-        if (Wire.available()) val = Wire.read();
-        xSemaphoreGive(i2cMutex);
-    }
-    return val;
 }
 
 bool eepromAvailable() {
@@ -299,6 +246,7 @@ void scanI2CBus() {
 
 // Sleep
 void enterSleep() {
+    Prism::lightSleep(true);
     esp_task_wdt_delete(NULL);
     esp_task_wdt_reset();
 
@@ -333,6 +281,7 @@ void enterSleep() {
     esp_task_wdt_reset();
 
     pendingLockscreen = true;
+    Prism::lightSleep(false);
     WiFi.mode(WIFI_AP_STA);
     esp_task_wdt_reset();
 
@@ -411,8 +360,8 @@ void fast_boot() {
         sb_push("cfg: /settings.bin missing");
         sb_push("cfg: run automatic repair");
         Settings::instance->loadSettings();
-        sb_push(LittleFS.exists("/settings.bin") ? "cfg: settings file present" :
-                                                 "cfg: automatic repair failed");
+        sb_push(LittleFS.exists("/settings.bin") ? "cfg: settings file present"
+                                                 : "cfg: automatic repair failed");
         sb_push("input: OK to continue");
         while (true) {
             if (digitalRead(BUTTON_OK) == LOW) break;
@@ -449,8 +398,8 @@ void full_boot() {
     {
         esp_reset_reason_t rst_reason = esp_reset_reason();
         if (rst_reason == ESP_RST_BROWNOUT || getBatteryPercent() < 15) {
-            sb_push(rst_reason == ESP_RST_BROWNOUT ? "power: brownout detected" :
-                                                     "power: low battery");
+            sb_push(rst_reason == ESP_RST_BROWNOUT ? "power: brownout detected"
+                                                   : "power: low battery");
             sb_push("power: enable power save?");
             sb_push("input: OK enable / ACT skip");
 
@@ -491,9 +440,8 @@ void full_boot() {
     Wire.beginTransmission(0x50);
     if (Wire.endTransmission() == 0) {
         sb_push("i2c: found device at 0x50 (EEPROM)");
-        initEEPROM();
         sb_push("eeprom: AT24C256 identified");
-        sb_push("eeprom: AT24C256 32KB initialized");
+        sb_push("eeprom: AT24C256 32KB detected");
     } else {
         sb_push("i2c: no eeprom found at 0x50");
     }
@@ -593,18 +541,19 @@ void full_boot() {
 }
 
 void safe_boot() {
+    Prism::safeBoot();
     pinMode(BUTTON_ACTION, INPUT_PULLUP);
     esp_log_level_set("*", ESP_LOG_ERROR);
     beginBootConsole("safe", 30);
 
-    // ── Display init ─────────────────────────────────────────
+    // ── Display init
     {
         SB_BEGIN("Display");
         fadeInOLED();
         SB_END("OK");
     }
 
-    // ── Chip info ────────────────────────────────────────────
+    // ── Chip info
     {
         SB_BEGIN("Chip info");
         uint8_t rev = ESP.getChipRevision();
@@ -616,7 +565,7 @@ void safe_boot() {
         SB_NOTE("Free=%luB", (unsigned long)ESP.getFreeHeap());
     }
 
-    // ── Wake / BIOS check ────────────────────────────────────
+    // ── Wake / BIOS check
     {
         SB_BEGIN("Wake source");
         esp_reset_reason_t reason = esp_reset_reason();
@@ -631,7 +580,7 @@ void safe_boot() {
         }
     }
 
-    // ── Memory fence (RISC-V safety) ────────────────────────
+    // ── Memory fence (RISC-V safety)
     {
         SB_BEGIN("Memory fence");
         asm volatile("fence");
@@ -639,21 +588,21 @@ void safe_boot() {
         SB_END("OK");
     }
 
-    // ── NOPs (pipeline flush) ────────────────────────────────
+    // ── NOPs (pipeline flush)
     {
         SB_BEGIN("Pipeline flush");
         for (int i = 0; i < 1000; i++) asm volatile("nop");
         SB_END("OK");
     }
 
-    // ── CSR snapshot ────────────────────────────────────────
+    // ── CSR snapshot
     {
         SB_BEGIN("CSR init");
         asm volatile("csrr t0, mepc \n csrw mscratch, t0 \n");
         SB_END("OK");
     }
 
-    // ── WiFi off ─────────────────────────────────────────────
+    // ── WiFi off
     {
         SB_BEGIN("WiFi stack");
         WiFi.mode(WIFI_OFF);
@@ -662,7 +611,7 @@ void safe_boot() {
         SB_NOTE("BT stopped");
     }
 
-    // ── LittleFS ─────────────────────────────────────────────
+    // ── LittleFS
     {
         SB_BEGIN("LittleFS");
         bool ok = LittleFS.begin(true);
@@ -676,7 +625,7 @@ void safe_boot() {
         }
     }
 
-    // ── Settings ─────────────────────────────────────────────
+    // ── Settings
     {
         SB_BEGIN("Settings");
         setting.loadSettings();
@@ -686,7 +635,7 @@ void safe_boot() {
         SB_NOTE("Sleep=%lus CPU=%dMHz", (unsigned long)(SLEEP_TIMEOUT / 1000), cpuMhz);
     }
 
-    // ── CPU frequency ────────────────────────────────────────
+    // ── CPU frequency
     {
         uint16_t cpuMhz = gPowerSaveForced ? 80 : Settings::instance->get().cpuFrequency;
         if (cpuMhz < 80 || cpuMhz > 160) cpuMhz = 80;
@@ -696,15 +645,14 @@ void safe_boot() {
         SB_NOTE("Set to %dMHz", cpuMhz);
     }
 
-    // ── Power manager ────────────────────────────────────────
+    // ── Power manager
     {
         SB_BEGIN("PowerManager");
         enable_pm();
-        PowerManager::Profile pmProfile = gPowerSaveForced
-                                              ? PowerManager::PowerSave
-                                              : (Settings::instance->get().gameMode
-                                                     ? PowerManager::Performance
-                                                     : PowerManager::Balanced);
+        PowerManager::Profile pmProfile =
+            gPowerSaveForced ? PowerManager::PowerSave
+                             : (Settings::instance->get().gameMode ? PowerManager::Performance
+                                                                   : PowerManager::Balanced);
         gPower.begin(pmProfile);
         gPower.setAutoSleepTimeout(Settings::instance->get().sleepTimeout);
         gPower.setPreSleepCallback([]() { stopAllService(); });
@@ -716,17 +664,20 @@ void safe_boot() {
                 fadeOutOLED();
         });
         gPower.setDisplayDimCallback([](bool dim) {
-            if (dim) display.setContrast(20);
-            else display.setContrast(Settings::instance->get().oledContrast);
+            if (dim)
+                display.setContrast(20);
+            else
+                display.setContrast(Settings::instance->get().oledContrast);
         });
         SB_END("OK");
         SB_NOTE("Mode=%s Sleep=%lums",
-                pmProfile == PowerManager::Performance ? "Performance" :
-                pmProfile == PowerManager::PowerSave ? "PowerSave" : "Balanced",
+                pmProfile == PowerManager::Performance ? "Performance"
+                : pmProfile == PowerManager::PowerSave ? "PowerSave"
+                                                       : "Balanced",
                 (unsigned long)gPower.getAutoSleepTimeout());
     }
 
-    // ── Background services ──────────────────────────────────
+    // ── Background services
     {
         SB_BEGIN("Svc HeapAllocator");
         registerService("Heap Allocator", BA_HEAP_ALLOCATOR, 1024);
@@ -738,7 +689,7 @@ void safe_boot() {
         SB_END("OK");
     }
 
-    // ── ESP8266 coprocessor ──────────────────────────────────
+    // ── ESP8266 coprocessor
     {
         SB_BEGIN("ESP8266 UART");
         setupESP8266Communication();
@@ -750,7 +701,7 @@ void safe_boot() {
         SB_END("sent");
     }
 
-    // ── RP2040 coprocessor ──────────────────────────────────
+    // ── RP2040 coprocessor
     {
         SB_BEGIN("RP2040 UART");
         bool found = RP2040Link::detect();
@@ -758,14 +709,14 @@ void safe_boot() {
         if (found) SB_NOTE("Found on UART");
     }
 
-    // ── Start all services ───────────────────────────────────
+    // ── Start all services
     {
         SB_BEGIN("startService");
         startService();
         SB_END("OK");
     }
 
-    // ── Final heap report ────────────────────────────────────
+    // ── Final heap report
     SB_NOTE("Heap free=%luB", (unsigned long)ESP.getFreeHeap());
     sb_push("-- safe boot done --");
 
@@ -779,11 +730,13 @@ void safe_boot() {
 }
 
 void boot() {
+    C3EC::stage(EC::Stage::Filesystem);
     if (LittleFS.begin(true)) {
         isFastBoot = Settings::instance->get().fastboot;
     }
 
-    if (isFastBoot) {
+    C3EC::stage(EC::Stage::Services);
+    if (isFastBoot && boot_mode != BOOT_SAFE) {
         fast_boot();
         return;
     } else {

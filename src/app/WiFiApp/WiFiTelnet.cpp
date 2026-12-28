@@ -12,15 +12,9 @@ struct Command {
 };
 
 Command commands[] = {
-    {"help", cmd_help},
-    {"status", cmd_status},
-    {"heap", cmd_heap},
-    {"reboot", cmd_reboot},
-    {"tinyneo", cmd_neofetch},
-    {"uptime", cmd_uptime},
-    {"date", cmd_date},
-    {"whoami", cmd_whoami},
-    {"gpio", cmd_gpio},
+    {"help", cmd_help},     {"status", cmd_status},    {"heap", cmd_heap},
+    {"reboot", cmd_reboot}, {"tinyneo", cmd_neofetch}, {"uptime", cmd_uptime},
+    {"date", cmd_date},     {"whoami", cmd_whoami},    {"gpio", cmd_gpio},
 };
 
 void handleTelnetCommand(const String& cmdLine) {

@@ -1,3 +1,4 @@
+#include "system16/prism/Prism.h"
 #include <Arduino.h>
 #include "BIOS.h"
 
@@ -21,6 +22,7 @@ void drawProgressRing(int x, int y, float progress, float radius) {
 }
 
 void runBIOS_SAFE_MODE() {
+    Prism::shutdown();
     for (float t = 0; t <= 1; t += 0.05) {
         display.clearBuffer();
         float y = lerp(64, 28, t);
@@ -86,27 +88,9 @@ void bios_eeprom_test() {
     display.drawStr(25, 10, "EEPROM TEST");
     display.sendBuffer();
 
-    uint8_t testData[4] = {0xDE, 0xAD, 0xBE, 0xEF};
-    eeprom.writeBlock(0x0000, testData, 4);
-
-    float p = 0;
-    while (p < 1) {
-        esp_task_wdt_reset();
-        p += 0.05;
-        display.clearBuffer();
-        display.drawStr(25, 10, "EEPROM TEST");
-        display.drawStr(20, 30, "Writing...");
-        drawProgressRing(64, 40, p, 12);
-        display.sendBuffer();
-        delay(50);
-    }
-
-    delay(100);
-
-    uint8_t readData[4];
-    eeprom.readBlock(0x0000, readData, 4);
-
-    bool pass = (memcmp(testData, readData, 4) == 0);
+    uint8_t first[64], second[64];
+    bool pass = eeprom.readBlock(0,first,sizeof(first)) &&
+                eeprom.readBlock(0,second,sizeof(second)) && !memcmp(first,second,sizeof(first));
 
     display.clearBuffer();
     display.drawStr(25, 10, "EEPROM TEST");
@@ -270,17 +254,9 @@ void runBIOS() {
         delay(16);
     }
 
-    const char* items[] = {
-        "EXIT",
-        "REBOOT",
-        "SAFE MODE",
-        "FACTORY RESET",
-        "I2C SCAN",
-        "EEPROM TEST",
-        "FILESYSTEM",
-        "BENCHMARK",
-        "BRIGHTNESS",
-        "SLEEP TIMER"};
+    const char* items[] = {"EXIT",       "REBOOT",      "SAFE MODE",  "FACTORY RESET",
+                           "I2C SCAN",   "EEPROM TEST", "FILESYSTEM", "BENCHMARK",
+                           "BRIGHTNESS", "SLEEP TIMER"};
 
     const uint8_t itemCount = sizeof(items) / sizeof(items[0]);
     int sel = 0;

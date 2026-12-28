@@ -137,8 +137,7 @@ void runPongGame() {
         display.setCursor(100, 10);
         display.print(game.aiScore);
 
-        for (int y = 0; y < 64; y += 4)
-            display.drawPixel(64, y);
+        for (int y = 0; y < 64; y += 4) display.drawPixel(64, y);
 
         display.drawBox(2, (int)smoothPaddle1Y, 2, 15);
         display.drawBox(126, (int)smoothPaddle2Y, 2, 15);

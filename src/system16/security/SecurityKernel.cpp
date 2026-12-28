@@ -15,13 +15,9 @@ uint32_t SecurityKernel::_lastCheckTime = 0;
 bool SecurityKernel::_initialized = false;
 
 // Critical files to backup
-static const char* CRITICAL_FILES[] = {
-    "/settings.bin",
-    "/cfg/system_config.json",
-    "/cfg/ui_layout.json",
-    "/cfg/user_prefs.lua",
-    "/cfg/crash_config.json"
-};
+static const char* CRITICAL_FILES[] = {"/settings.bin", "/cfg/system_config.json",
+                                       "/cfg/ui_layout.json", "/cfg/user_prefs.lua",
+                                       "/cfg/crash_config.json"};
 static const int CRITICAL_FILE_COUNT = sizeof(CRITICAL_FILES) / sizeof(CRITICAL_FILES[0]);
 
 // RTC memory for persistence across reboots
@@ -37,34 +33,34 @@ SecurityKernel* SecurityKernel::getInstance() {
 
 void SecurityKernel::begin() {
     if (_initialized) return;
-    
+
     Serial.println("[SecurityKernel] Initializing...");
-    
+
     if (!mountFS()) {
         Serial.println("[SecurityKernel] Failed to mount LittleFS");
         _currentStatus = SEC_STATUS_CRITICAL;
         return;
     }
-    
+
     // Create backup directory if it doesn't exist
     if (!LittleFS.exists(BACKUP_DIR)) {
         LittleFS.mkdir(BACKUP_DIR);
     }
-    
+
     // Check for pending corruption from previous boot
     if (security_rtc_magic == SECURITY_MAGIC_CORRUPT) {
         _lastCorruption = security_rtc_corruption;
         _currentStatus = SEC_STATUS_CRITICAL;
         Serial.printf("[SecurityKernel] Detected pending corruption: %d\n", _lastCorruption);
-        security_rtc_magic = 0; // Clear flag
+        security_rtc_magic = 0;  // Clear flag
     }
-    
+
     // Read integrity record
     readIntegrityRecord();
-    
+
     _initialized = true;
     _lastCheckTime = millis();
-    
+
     Serial.println("[SecurityKernel] Initialized successfully");
 }
 
@@ -82,13 +78,13 @@ SecurityStatus SecurityKernel::checkIntegrity() {
 
 SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
     Serial.println("[SecurityKernel] Running integrity check...");
-    
+
     // Initialize report
     memset(&report, 0, sizeof(SecurityReport));
     report.freeHeap = ESP.getFreeHeap();
     report.freeFlash = ESP.getFreeSketchSpace();
     report.lastCheckTime = millis();
-    
+
     // Check filesystem
     report.fsHealthy = checkFilesystem();
     if (!report.fsHealthy) {
@@ -96,7 +92,7 @@ SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
         report.status = SEC_STATUS_CRITICAL;
         strcpy(report.errorMsg, "Filesystem corruption detected");
     }
-    
+
     // Check settings
     report.settingsValid = checkSettings();
     if (!report.settingsValid) {
@@ -106,7 +102,7 @@ SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
         }
         strcpy(report.errorMsg, "Settings corruption detected");
     }
-    
+
     // Check RTC memory
     bool rtcOk = checkRTC();
     if (!rtcOk) {
@@ -115,7 +111,7 @@ SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
             report.status = SEC_STATUS_WARNING;
         }
     }
-    
+
     // Calculate integrity score
     uint32_t score = 100;
     if (!report.fsHealthy) score -= 40;
@@ -123,11 +119,11 @@ SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
     if (!rtcOk) score -= 10;
     if (report.freeHeap < 10000) score -= 20;
     report.integrityScore = score;
-    
+
     // Check for backup availability
-    report.backupAvailable = LittleFS.exists(BACKUP_DIR) && 
-                             LittleFS.open(BACKUP_DIR, "r").available() > 0;
-    
+    report.backupAvailable =
+        LittleFS.exists(BACKUP_DIR) && LittleFS.open(BACKUP_DIR, "r").available() > 0;
+
     // Determine final status
     if (score >= 90) {
         report.status = SEC_STATUS_OK;
@@ -138,16 +134,16 @@ SecurityStatus SecurityKernel::checkIntegrity(SecurityReport& report) {
     } else {
         report.status = SEC_STATUS_UNRECOVERABLE;
     }
-    
+
     _currentStatus = report.status;
     _lastCorruption = report.corruptionType;
     _lastCheckTime = millis();
-    
+
     // Write integrity record
     writeIntegrityRecord();
-    
+
     Serial.printf("[SecurityKernel] Integrity check complete. Score: %lu%%\n", score);
-    
+
     return report.status;
 }
 
@@ -157,7 +153,7 @@ bool SecurityKernel::checkFilesystem() {
     if (!root) {
         return false;
     }
-    
+
     // Try to read a file to verify FS is working
     if (LittleFS.exists("/cfg")) {
         File test = LittleFS.open("/cfg", "r");
@@ -167,9 +163,9 @@ bool SecurityKernel::checkFilesystem() {
             return true;
         }
     }
-    
+
     root.close();
-    return true; // If we get here, FS is accessible
+    return true;  // If we get here, FS is accessible
 }
 
 bool SecurityKernel::checkSettings() {
@@ -177,19 +173,19 @@ bool SecurityKernel::checkSettings() {
     if (!LittleFS.exists("/settings.bin")) {
         return false;
     }
-    
+
     File f = LittleFS.open("/settings.bin", "r");
     if (!f) return false;
-    
+
     // Read and verify signature
     uint32_t signature;
     if (f.readBytes((char*)&signature, sizeof(signature)) != sizeof(signature)) {
         f.close();
         return false;
     }
-    
+
     f.close();
-    
+
     // Check for valid signature (Settings::Data uses a signature field)
     return signature != 0 && signature != 0xFFFFFFFF;
 }
@@ -210,9 +206,9 @@ bool SecurityKernel::attemptRecovery() {
 
 bool SecurityKernel::attemptRecovery(CorruptionType type) {
     Serial.printf("[SecurityKernel] Attempting recovery for corruption type: %d\n", type);
-    
+
     bool success = false;
-    
+
     switch (type) {
         case CORRUPT_FILESYSTEM:
             success = recoverFilesystem();
@@ -228,25 +224,25 @@ bool SecurityKernel::attemptRecovery(CorruptionType type) {
             success = recoverFilesystem() && recoverSettings();
             break;
     }
-    
+
     if (success) {
         _currentStatus = SEC_STATUS_RECOVERED;
         Serial.println("[SecurityKernel] Recovery successful!");
     } else {
         Serial.println("[SecurityKernel] Recovery failed!");
     }
-    
+
     return success;
 }
 
 bool SecurityKernel::recoverFilesystem() {
     Serial.println("[SecurityKernel] Attempting filesystem recovery...");
-    
+
     // Try to repair by formatting
     if (!LittleFS.begin(false)) {
         Serial.println("[SecurityKernel] Filesystem mount failed, formatting...");
         LittleFS.format();
-        
+
         // Remount
         if (LittleFS.begin(true)) {
             // Recreate essential directories
@@ -256,39 +252,39 @@ bool SecurityKernel::recoverFilesystem() {
         }
         return false;
     }
-    
+
     return true;
 }
 
 bool SecurityKernel::recoverSettings() {
     Serial.println("[SecurityKernel] Attempting settings recovery...");
-    
+
     // Try to restore from backup
     if (restoreCriticalSettings()) {
         Serial.println("[SecurityKernel] Settings restored from backup");
         return true;
     }
-    
+
     // If no backup, create default settings
     Serial.println("[SecurityKernel] No backup found, creating defaults...");
-    return true; // Settings will be recreated on next boot
+    return true;  // Settings will be recreated on next boot
 }
 
 bool SecurityKernel::recoverFromBackup() {
     Serial.println("[SecurityKernel] Recovering from backup...");
-    
+
     if (!LittleFS.exists(BACKUP_DIR)) {
         Serial.println("[SecurityKernel] No backup directory found");
         return false;
     }
-    
+
     // List and restore backups
     File root = LittleFS.open(BACKUP_DIR, "r");
     if (!root) return false;
-    
+
     File entry = root.openNextFile();
     int restored = 0;
-    
+
     while (entry) {
         if (!entry.isDirectory()) {
             Serial.printf("[SecurityKernel] Restoring: %s\n", entry.name());
@@ -297,50 +293,52 @@ bool SecurityKernel::recoverFromBackup() {
         }
         entry = root.openNextFile();
     }
-    
+
     root.close();
-    
+
     return restored > 0;
 }
 
 bool SecurityKernel::backupCriticalSettings() {
     Serial.println("[SecurityKernel] Backing up critical settings...");
-    
+
     if (!mountFS()) return false;
-    
+
     // Create backup directory
     if (!LittleFS.exists(BACKUP_DIR)) {
         LittleFS.mkdir(BACKUP_DIR);
     }
-    
+
     int backedUp = 0;
-    
+
     for (int i = 0; i < CRITICAL_FILE_COUNT; i++) {
         if (backupFile(CRITICAL_FILES[i])) {
             backedUp++;
         }
     }
-    
-    Serial.printf("[SecurityKernel] Backed up %d/%d critical files\n", backedUp, CRITICAL_FILE_COUNT);
-    
+
+    Serial.printf("[SecurityKernel] Backed up %d/%d critical files\n", backedUp,
+                  CRITICAL_FILE_COUNT);
+
     return backedUp > 0;
 }
 
 bool SecurityKernel::restoreCriticalSettings() {
     Serial.println("[SecurityKernel] Restoring critical settings from backup...");
-    
+
     if (!mountFS()) return false;
-    
+
     int restored = 0;
-    
+
     for (int i = 0; i < CRITICAL_FILE_COUNT; i++) {
         if (restoreFile(CRITICAL_FILES[i])) {
             restored++;
         }
     }
-    
-    Serial.printf("[SecurityKernel] Restored %d/%d critical files\n", restored, CRITICAL_FILE_COUNT);
-    
+
+    Serial.printf("[SecurityKernel] Restored %d/%d critical files\n", restored,
+                  CRITICAL_FILE_COUNT);
+
     return restored > 0;
 }
 
@@ -348,28 +346,28 @@ bool SecurityKernel::backupFile(const char* path) {
     if (!LittleFS.exists(path)) {
         return false;
     }
-    
+
     // Create backup filename with timestamp
     char backupPath[MAX_PATH_LEN + 20];
     const char* fileName = strrchr(path, '/');
     if (fileName) {
-        fileName++; // Skip the '/'
+        fileName++;  // Skip the '/'
     } else {
         fileName = path;
     }
-    
+
     snprintf(backupPath, sizeof(backupPath), "%s/%s.bak", BACKUP_DIR, fileName);
-    
+
     // Copy file
     File src = LittleFS.open(path, "r");
     if (!src) return false;
-    
+
     File dst = LittleFS.open(backupPath, "w");
     if (!dst) {
         src.close();
         return false;
     }
-    
+
     // Read and write in chunks
     uint8_t buffer[256];
     while (src.available()) {
@@ -380,10 +378,10 @@ bool SecurityKernel::backupFile(const char* path) {
             return false;
         }
     }
-    
+
     src.close();
     dst.close();
-    
+
     return true;
 }
 
@@ -396,23 +394,23 @@ bool SecurityKernel::restoreFile(const char* path) {
     } else {
         fileName = path;
     }
-    
+
     snprintf(backupPath, sizeof(backupPath), "%s/%s.bak", BACKUP_DIR, fileName);
-    
+
     if (!LittleFS.exists(backupPath)) {
         return false;
     }
-    
+
     // Copy backup to original location
     File src = LittleFS.open(backupPath, "r");
     if (!src) return false;
-    
+
     File dst = LittleFS.open(path, "w");
     if (!dst) {
         src.close();
         return false;
     }
-    
+
     uint8_t buffer[256];
     while (src.available()) {
         size_t bytesRead = src.read(buffer, sizeof(buffer));
@@ -422,10 +420,10 @@ bool SecurityKernel::restoreFile(const char* path) {
             return false;
         }
     }
-    
+
     src.close();
     dst.close();
-    
+
     return true;
 }
 
@@ -434,13 +432,13 @@ bool SecurityKernel::listBackups(BackupEntry* entries, int& count) {
         count = 0;
         return false;
     }
-    
+
     File root = LittleFS.open(BACKUP_DIR, "r");
     if (!root) return false;
-    
+
     count = 0;
     File entry = root.openNextFile();
-    
+
     while (entry && count < MAX_BACKUP_ENTRIES) {
         if (!entry.isDirectory()) {
             strncpy(entries[count].path, entry.name(), MAX_PATH_LEN - 1);
@@ -452,18 +450,18 @@ bool SecurityKernel::listBackups(BackupEntry* entries, int& count) {
         }
         entry = root.openNextFile();
     }
-    
+
     root.close();
     return count > 0;
 }
 
 bool SecurityKernel::clearOldBackups() {
     if (!LittleFS.exists(BACKUP_DIR)) return true;
-    
+
     // Remove all files in backup directory
     File root = LittleFS.open(BACKUP_DIR, "r");
     if (!root) return false;
-    
+
     File entry = root.openNextFile();
     while (entry) {
         if (!entry.isDirectory()) {
@@ -473,30 +471,30 @@ bool SecurityKernel::clearOldBackups() {
         }
         entry = root.openNextFile();
     }
-    
+
     root.close();
     return true;
 }
 
 void SecurityKernel::triggerSelfDestruct() {
     Serial.println("[SecurityKernel] !!! SELF-DESTRUCT SEQUENCE INITIATED !!!");
-    
+
     // Mark corruption in RTC for persistence
     security_rtc_magic = SECURITY_MAGIC_CORRUPT;
     security_rtc_corruption = CORRUPT_SYSTEM_CONFIG;
-    
+
     // Log the event
     logEvent("SELF_DESTRUCT_TRIGGERED");
-    
+
     // Backup critical data first
     backupCriticalSettings();
-    
+
     // Clear user data
     LittleFS.remove("/settings.bin");
     LittleFS.remove("/cfg/system_config.json");
     LittleFS.remove("/cfg/ui_layout.json");
     LittleFS.remove("/cfg/user_prefs.lua");
-    
+
     // Write corruption marker
     File f = LittleFS.open("/cfg/corruption.marker", "w");
     if (f) {
@@ -504,16 +502,16 @@ void SecurityKernel::triggerSelfDestruct() {
         f.println("System triggered controlled self-destruct");
         f.close();
     }
-    
+
     Serial.println("[SecurityKernel] Self-destruct complete. System will restart.");
-    
+
     // Safe restart
     safeRestart();
 }
 
 void SecurityKernel::simulateCorruption(CorruptionType type) {
     Serial.printf("[SecurityKernel] Simulating corruption type: %d\n", type);
-    
+
     switch (type) {
         case CORRUPT_FILESYSTEM:
             // Corrupt filesystem by writing invalid data
@@ -528,7 +526,7 @@ void SecurityKernel::simulateCorruption(CorruptionType type) {
                 }
             }
             break;
-            
+
         case CORRUPT_SETTINGS:
             // Corrupt settings file
             {
@@ -541,7 +539,7 @@ void SecurityKernel::simulateCorruption(CorruptionType type) {
                 }
             }
             break;
-            
+
         case CORRUPT_SYSTEM_CONFIG:
             // Corrupt system config
             {
@@ -552,15 +550,15 @@ void SecurityKernel::simulateCorruption(CorruptionType type) {
                 }
             }
             break;
-            
+
         default:
             break;
     }
-    
+
     // Mark for detection
     security_rtc_magic = SECURITY_MAGIC_CORRUPT;
     security_rtc_corruption = type;
-    
+
     Serial.println("[SecurityKernel] Corruption simulated. Restart to detect.");
 }
 
@@ -569,25 +567,21 @@ void SecurityKernel::enableWatchdog() {
     esp_task_wdt_add(NULL);
 }
 
-void SecurityKernel::disableWatchdog() {
-    esp_task_wdt_delete(NULL);
-}
+void SecurityKernel::disableWatchdog() { esp_task_wdt_delete(NULL); }
 
 void SecurityKernel::safeRestart() {
     Serial.println("[SecurityKernel] Performing safe restart...");
-    
+
     // Ensure all files are closed
     LittleFS.end();
-    
+
     // Small delay for cleanup
     delay(100);
-    
+
     esp_restart();
 }
 
-void SecurityKernel::generateReport(SecurityReport& report) {
-    checkIntegrity(report);
-}
+void SecurityKernel::generateReport(SecurityReport& report) { checkIntegrity(report); }
 
 void SecurityKernel::printReport(const SecurityReport& report) {
     Serial.println("========== SECURITY REPORT ==========");
@@ -617,56 +611,56 @@ uint32_t SecurityKernel::calculateChecksum(const uint8_t* data, size_t len) {
 bool SecurityKernel::verifyFileChecksum(const char* path, uint32_t expected) {
     File f = LittleFS.open(path, "r");
     if (!f) return false;
-    
+
     size_t size = f.size();
     uint8_t* buffer = (uint8_t*)malloc(size);
     if (!buffer) {
         f.close();
         return false;
     }
-    
+
     f.read(buffer, size);
     f.close();
-    
+
     uint32_t actual = calculateChecksum(buffer, size);
     free(buffer);
-    
+
     return actual == expected;
 }
 
 bool SecurityKernel::writeIntegrityRecord() {
     File f = LittleFS.open(INTEGRITY_FILE, "w");
     if (!f) return false;
-    
+
     DynamicJsonDocument doc(256);
     doc["status"] = _currentStatus;
     doc["corruption"] = _lastCorruption;
     doc["lastCheck"] = _lastCheckTime;
     doc["initialized"] = _initialized;
-    
+
     serializeJson(doc, f);
     f.close();
-    
+
     return true;
 }
 
 bool SecurityKernel::readIntegrityRecord() {
     if (!LittleFS.exists(INTEGRITY_FILE)) return false;
-    
+
     File f = LittleFS.open(INTEGRITY_FILE, "r");
     if (!f) return false;
-    
+
     DynamicJsonDocument doc(256);
     DeserializationError err = deserializeJson(doc, f);
     f.close();
-    
+
     if (err) return false;
-    
+
     _currentStatus = (SecurityStatus)(doc["status"] | SEC_STATUS_OK);
     _lastCorruption = (CorruptionType)(doc["corruption"] | CORRUPT_NONE);
     _lastCheckTime = doc["lastCheck"] | 0;
     _initialized = doc["initialized"] | false;
-    
+
     return true;
 }
 

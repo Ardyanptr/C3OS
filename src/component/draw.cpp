@@ -1,8 +1,7 @@
 #include "component/draw.h"
 #include <Arduino.h>
 
-
-void drawAutoScrollText(const String &text, int startY) {
+void drawAutoScrollText(const String& text, int startY) {
     static int scrollYOffset = 0;
     static unsigned long lastScrollTime = 0;
     static bool isScrolling = true;

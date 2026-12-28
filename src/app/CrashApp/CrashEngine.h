@@ -9,25 +9,21 @@
  * @brief Structure to store crash diagnostic data
  */
 struct CrashLog {
-    char appName[32];      // Name of the app that crashed
-    uint32_t freeHeap;     // Free heap at crash time
-    uint8_t resetReason;   // esp_reset_reason_t
-    uint32_t errorCode;    // Custom error code or PC
-    uint32_t timestamp;    // Uptime in ms
-    bool valid;            // Flag to check if log is valid
+    char appName[32];     // Name of the app that crashed
+    uint32_t freeHeap;    // Free heap at crash time
+    uint8_t resetReason;  // esp_reset_reason_t
+    uint32_t errorCode;   // Custom error code or PC
+    uint32_t timestamp;   // Uptime in ms
+    bool valid;           // Flag to check if log is valid
 };
 
 /**
  * @brief Engine states for Safe-Mode
  */
-enum RecoveryState {
-    RECOVERY_NORMAL,
-    RECOVERY_SAFE_MODE,
-    RECOVERY_PANIC
-};
+enum RecoveryState { RECOVERY_NORMAL, RECOVERY_SAFE_MODE, RECOVERY_PANIC };
 
 class CrashEngine {
-public:
+   public:
     static const char* LOG_PATH;
     static const char* CONFIG_PATH;
 
@@ -75,6 +71,6 @@ public:
 
     static void saveLog(const CrashLog& log);
 
-private:
+   private:
     static bool _coreDumpEnabled;
 };

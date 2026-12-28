@@ -14,7 +14,7 @@ void WiFiMonitorService(void* param) {
 
     while (true) {
         bool connected = (WiFi.status() == WL_CONNECTED);
-        
+
         if (connected && !lastConnected) {
             Liveness::Notifications::show("WiFi Connected: " + WiFi.SSID());
         } else if (!connected && lastConnected) {
@@ -23,7 +23,7 @@ void WiFiMonitorService(void* param) {
         lastConnected = connected;
         g_wifiStats.connected = connected;
 
-        // Note: esp_netif_get_stats is available in IDF 5.0+, 
+        // Note: esp_netif_get_stats is available in IDF 5.0+,
         // but not in the current IDF 4.4.x used by this framework.
         // For now, we set speeds to 0.
         g_wifiStats.downloadSpeed = 0;

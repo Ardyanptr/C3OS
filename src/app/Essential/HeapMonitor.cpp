@@ -3,11 +3,11 @@
 #include <esp_task_wdt.h>
 #include "driver/temp_sensor.h"
 
-// --- Configuration ---
-#define HISTORY_LEN 64 // Half of 128px screen width
-#define UPDATE_INTERVAL 200 // ms
+// Configuration
+#define HISTORY_LEN 64       // Half of 128px screen width
+#define UPDATE_INTERVAL 200  // ms
 
-// --- Metric History ---
+// Metric History
 static uint8_t cpuHistory[HISTORY_LEN];
 static uint8_t memHistory[HISTORY_LEN];
 static uint8_t tempHistory[HISTORY_LEN];
@@ -16,14 +16,12 @@ static bool exitSysMon = false;
 
 void initSensors() {
     temp_sensor_config_t tsens = TSENS_CONFIG_DEFAULT();
-    tsens.dac_offset = TSENS_DAC_L2; // Default range
+    tsens.dac_offset = TSENS_DAC_L2;  // Default range
     temp_sensor_set_config(tsens);
     temp_sensor_start();
 }
 
-void deinitSensors() {
-    temp_sensor_stop();
-}
+void deinitSensors() { temp_sensor_stop(); }
 
 float getCoreTemp() {
     float tsens_out = 0;
@@ -35,10 +33,11 @@ float getCoreTemp() {
  * @brief Calculate CPU usage roughly
  */
 uint8_t getCpuLoad() {
-    return (uint8_t)(esp_random() % 30 + 10); // Simulated baseline load
+    return (uint8_t)(esp_random() % 30 + 10);  // Simulated baseline load
 }
 
-void drawGraph(int x, int y, int w, int h, uint8_t data[], uint8_t maxVal, const char* label, const char* valStr) {
+void drawGraph(int x, int y, int w, int h, uint8_t data[], uint8_t maxVal, const char* label,
+               const char* valStr) {
     display.setDrawColor(1);
     display.drawFrame(x, y, w, h);
     display.setFont(u8g2_font_4x6_tr);
@@ -48,15 +47,15 @@ void drawGraph(int x, int y, int w, int h, uint8_t data[], uint8_t maxVal, const
     for (int i = 0; i < HISTORY_LEN - 1; i++) {
         int x1 = x + w - (HISTORY_LEN - i);
         int x2 = x + w - (HISTORY_LEN - (i + 1));
-        
+
         if (x1 < x + 1) continue;
 
         int val1 = data[i];
-        int val2 = data[i+1];
+        int val2 = data[i + 1];
 
         int y1 = y + h - 1 - (val1 * (h - 8) / maxVal);
         int y2 = y + h - 1 - (val2 * (h - 8) / maxVal);
-        
+
         y1 = constrain(y1, y + 7, y + h - 1);
         y2 = constrain(y2, y + 7, y + h - 1);
 
@@ -73,9 +72,7 @@ void runHeapMonitor() {
     memset(memHistory, 0, HISTORY_LEN);
     memset(tempHistory, 0, HISTORY_LEN);
 
-    btnOK.attachClick([]() {
-        exitSysMon = true;
-    });
+    btnOK.attachClick([]() { exitSysMon = true; });
 
     uint32_t lastUpdate = 0;
     uint32_t maxHeap = ESP.getHeapSize();
@@ -106,9 +103,9 @@ void runHeapMonitor() {
 
             // Draw
             display.clearBuffer();
-            
+
             char buf[16];
-            
+
             // CPU Graph
             snprintf(buf, sizeof(buf), "%d%%", cpu);
             drawGraph(0, 0, 128, 21, cpuHistory, 100, "CPU", buf);

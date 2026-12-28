@@ -1,10 +1,8 @@
 #pragma once
 
-// ─────────────────────────────────────────────────────────────
-//  Slime Pet Sprites — 16x16 XBM format (Classic Round Slime)
-//  Perfect circle, glossy highlight, simple dot eyes, small shadow base
-//  States: IDLE, SLEEP, EAT, WANDER, ZEN, PLAY, GRUMPY
-// ─────────────────────────────────────────────────────────────
+// Slime Pet Sprites — 16x16 XBM format (Classic Round Slime)
+// Perfect circle, glossy highlight, simple dot eyes, small shadow base
+// States: IDLE, SLEEP, EAT, WANDER, ZEN, PLAY, GRUMPY
 
 // Classic round slime: perfect circle, big highlight top-right, two dot eyes
 static const unsigned char slime_idle_bits[] = {

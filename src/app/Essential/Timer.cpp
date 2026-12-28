@@ -46,8 +46,8 @@ void runTimerApp() {
     float visualProgress = 0.0f;
 
     // Variabel untuk Animasi Flip
-    int offsetM = 0; // Offset vertikal Menit
-    int offsetS = 0; // Offset vertikal Detik
+    int offsetM = 0;  // Offset vertikal Menit
+    int offsetS = 0;  // Offset vertikal Detik
     uint8_t lastM = 0, lastS = 0;
 
     btnOK.attachClick([]() { timerOkPressed = true; });

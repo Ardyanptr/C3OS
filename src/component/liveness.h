@@ -12,7 +12,7 @@ extern uint8_t getBatteryPercent();
 namespace Liveness {
 
 class StatusBar {
-public:
+   public:
     static void draw(U8G2& display, bool live) {
         display.setFontMode(1);
         display.setDrawColor(1);
@@ -33,8 +33,8 @@ public:
                 char speed[28];
                 const float down = g_wifiStats.downloadSpeed;
                 const float up = g_wifiStats.uploadSpeed;
-                snprintf(speed, sizeof(speed), "v%.*f ^%.*fK",
-                         down < 100.0f ? 1 : 0, down, up < 100.0f ? 1 : 0, up);
+                snprintf(speed, sizeof(speed), "v%.*f ^%.*fK", down < 100.0f ? 1 : 0, down,
+                         up < 100.0f ? 1 : 0, up);
                 display.setClipWindow(40, 0, 97, 9);
                 display.drawStr(41, 7, speed);
                 display.setMaxClipWindow();
@@ -56,7 +56,7 @@ public:
 };
 
 class Ambient {
-public:
+   public:
     struct Particle {
         float x, y, vx, vy;
     };
@@ -67,7 +67,9 @@ public:
     static void updateAndDraw(U8G2& display) {
         if (!initialized) {
             for (int i = 0; i < PARTICLE_COUNT; i++) {
-                particles[i] = { (float)random(128), (float)random(10, 64), (float)(random(10, 50) / 100.0f), (float)(random(-10, 10) / 100.0f) };
+                particles[i] = {(float)random(128), (float)random(10, 64),
+                                (float)(random(10, 50) / 100.0f),
+                                (float)(random(-10, 10) / 100.0f)};
             }
             initialized = true;
         }
@@ -87,12 +89,12 @@ public:
 };
 
 class Notifications {
-private:
+   private:
     static inline String currentMsg = "";
     static inline unsigned long startTime = 0;
     static inline bool active = false;
 
-public:
+   public:
     static void show(String msg) {
         currentMsg = msg;
         startTime = millis();
@@ -109,9 +111,12 @@ public:
         }
 
         int y = -12;
-        if (elapsed < 500) y = -12 + (int)((elapsed / 500.0f) * 22);
-        else if (elapsed > 2500) y = 10 - (int)(((elapsed - 2500) / 500.0f) * 22);
-        else y = 10;
+        if (elapsed < 500)
+            y = -12 + (int)((elapsed / 500.0f) * 22);
+        else if (elapsed > 2500)
+            y = 10 - (int)(((elapsed - 2500) / 500.0f) * 22);
+        else
+            y = 10;
 
         display.setClipWindow(4, 9, 124, 64);
         display.setDrawColor(0);
@@ -127,7 +132,7 @@ public:
 };
 
 class Effects {
-public:
+   public:
     static void drawFocusPulse(U8G2& display, int y, int h) {
         static float pulse = 0;
         pulse += 0.15f;
@@ -139,4 +144,4 @@ public:
     }
 };
 
-} // namespace Liveness
+}  // namespace Liveness

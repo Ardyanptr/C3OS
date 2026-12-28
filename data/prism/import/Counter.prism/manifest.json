@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "c3os.counter",
+  "name": "Counter",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "entrypoint": "main.lua",
+  "mode": "hybrid",
+  "permissions": [
+    "display",
+    "input",
+    "storage",
+    "notification"
+  ],
+  "resources": {
+    "interval_ms": 100,
+    "memory": 24576
+  },
+  "restart": {
+    "policy": "on-failure",
+    "max_retries": 3,
+    "delay_ms": 2000
+  },
+  "integration": {
+    "launcher_shortcut": true
+  }
+}

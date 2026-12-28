@@ -173,9 +173,9 @@ void drawList() {
 
             // Format MAC dengan warna berbeda untuk jenis frame
             char macStr[18];
-            snprintf(macStr, sizeof(macStr), "%02X:%02X:%02X:%02X:%02X",
-                     pktBuf[bufIndex].mac[0], pktBuf[bufIndex].mac[1], pktBuf[bufIndex].mac[2],
-                     pktBuf[bufIndex].mac[3], pktBuf[bufIndex].mac[4]);
+            snprintf(macStr, sizeof(macStr), "%02X:%02X:%02X:%02X:%02X", pktBuf[bufIndex].mac[0],
+                     pktBuf[bufIndex].mac[1], pktBuf[bufIndex].mac[2], pktBuf[bufIndex].mac[3],
+                     pktBuf[bufIndex].mac[4]);
 
             char line[32];
             snprintf(line, sizeof(line), "%s %3u", macStr, (unsigned)pktBuf[bufIndex].len);
@@ -247,9 +247,9 @@ void drawDetail(int absoluteIndex) {
     display.setFont(u8g2_font_5x8_tr);
 
     // MAC Address
-    snprintf(info, sizeof(info), "MAC: %02X:%02X:%02X:%02X:%02X:%02X",
-             pktBuf[bufIndex].mac[0], pktBuf[bufIndex].mac[1], pktBuf[bufIndex].mac[2],
-             pktBuf[bufIndex].mac[3], pktBuf[bufIndex].mac[4], pktBuf[bufIndex].mac[5]);
+    snprintf(info, sizeof(info), "MAC: %02X:%02X:%02X:%02X:%02X:%02X", pktBuf[bufIndex].mac[0],
+             pktBuf[bufIndex].mac[1], pktBuf[bufIndex].mac[2], pktBuf[bufIndex].mac[3],
+             pktBuf[bufIndex].mac[4], pktBuf[bufIndex].mac[5]);
     display.drawStr(0, 24, info);
 
     // Packet Info
@@ -409,8 +409,7 @@ void startSniffing() {
     esp_wifi_set_mode(WIFI_MODE_NULL);
 
     // Set configuration
-    wifi_promiscuous_filter_t filter = {
-        .filter_mask = WIFI_PROMIS_FILTER_MASK_ALL};
+    wifi_promiscuous_filter_t filter = {.filter_mask = WIFI_PROMIS_FILTER_MASK_ALL};
     esp_wifi_set_promiscuous_filter(&filter);
     esp_wifi_set_promiscuous_rx_cb(&wifiPromiscCb);
     esp_wifi_set_promiscuous(true);

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "c3os.http",
+  "name": "HTTP Server",
+  "version": "1.0.0",
+  "runtime": "native",
+  "entrypoint": "builtin.http",
+  "mode": "service",
+  "permissions": [
+    "network",
+    "system.info"
+  ],
+  "resources": {
+    "interval_ms": 50,
+    "memory": 24576
+  },
+  "restart": {
+    "policy": "on-failure",
+    "max_retries": 3,
+    "delay_ms": 2000
+  },
+  "integration": {
+    "launcher_shortcut": false
+  }
+}

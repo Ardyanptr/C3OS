@@ -19,7 +19,8 @@ int DOSPlugins::load() {
 
     File dir = LittleFS.open("/commands");
     if (!dir || !dir.isDirectory()) {
-        Serial.println("[DOS/PLUGIN] No /commands/ directory. Create it and drop .lua files in it.");
+        Serial.println(
+            "[DOS/PLUGIN] No /commands/ directory. Create it and drop .lua files in it.");
         return 0;
     }
 
@@ -39,11 +40,13 @@ int DOSPlugins::load() {
                     continue;
                 }
 
-                strncpy(plugins[pluginCount].name, cmd.c_str(), sizeof(plugins[pluginCount].name) - 1);
+                strncpy(plugins[pluginCount].name, cmd.c_str(),
+                        sizeof(plugins[pluginCount].name) - 1);
                 plugins[pluginCount].name[sizeof(plugins[pluginCount].name) - 1] = 0;
 
                 String full = name.startsWith("/") ? name : "/" + name;
-                strncpy(plugins[pluginCount].path, full.c_str(), sizeof(plugins[pluginCount].path) - 1);
+                strncpy(plugins[pluginCount].path, full.c_str(),
+                        sizeof(plugins[pluginCount].path) - 1);
                 plugins[pluginCount].path[sizeof(plugins[pluginCount].path) - 1] = 0;
 
                 String firstLine = f.readStringUntil('\n');
@@ -52,7 +55,8 @@ int DOSPlugins::load() {
                     String d = firstLine.substring(2);
                     d.trim();
                     if (d.length() > 47) d = d.substring(0, 47);
-                    strncpy(plugins[pluginCount].desc, d.c_str(), sizeof(plugins[pluginCount].desc) - 1);
+                    strncpy(plugins[pluginCount].desc, d.c_str(),
+                            sizeof(plugins[pluginCount].desc) - 1);
                 } else {
                     plugins[pluginCount].desc[0] = 0;
                 }
@@ -114,6 +118,4 @@ void DOSPlugins::list() {
     }
 }
 
-size_t DOSPlugins::count() {
-    return pluginCount;
-}
+size_t DOSPlugins::count() { return pluginCount; }

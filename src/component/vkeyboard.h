@@ -7,80 +7,80 @@
 #include <esp_task_wdt.h>
 
 class VirtualKeyboard {
-public:
+   public:
     VirtualKeyboard(U8G2* display, OneButton* up, OneButton* down, OneButton* ok);
     String run();
 
-private:
-    U8G2*       u8g2;
-    OneButton*  btnUp;
-    OneButton*  btnDown;
-    OneButton*  btnOk;
+   private:
+    U8G2* u8g2;
+    OneButton* btnUp;
+    OneButton* btnDown;
+    OneButton* btnOk;
 
     // Input state
-    String      input      = "";
-    bool        done       = false;
-    bool        isUpper    = false;
-    bool        isSymbol   = false;
+    String input = "";
+    bool done = false;
+    bool isUpper = false;
+    bool isSymbol = false;
 
     // Cursor position
-    int         col        = 0;
-    int         row        = 0;
-    float       smoothCol  = 0;
-    float       smoothRow  = 0;
+    int col = 0;
+    int row = 0;
+    float smoothCol = 0;
+    float smoothRow = 0;
 
     // Blinking cursor
-    unsigned long lastBlink   = 0;
-    bool          cursorVisible = true;
+    unsigned long lastBlink = 0;
+    bool cursorVisible = true;
 
     // Fast repeat for long press
-    unsigned long lastRepeat  = 0;
+    unsigned long lastRepeat = 0;
     static constexpr int REPEAT_DELAY_FIRST = 400;
-    static constexpr int REPEAT_DELAY_CONT  = 80;
-    bool upLongActive   = false;
+    static constexpr int REPEAT_DELAY_CONT = 80;
+    bool upLongActive = false;
     bool downLongActive = false;
-    int  repeatCount    = 0;
+    int repeatCount = 0;
 
     // Layout
     // 3 modes: lowercase, uppercase, symbol
     // Row 0: numbers
     // Row 1-3: letters / symbols
     // Row 4: [SHIFT/SYM] [SPACE......] [<DEL]
-    static constexpr int ROWS     = 5;
-    static constexpr int COLS     = 10;
+    static constexpr int ROWS = 5;
+    static constexpr int COLS = 10;
 
     // lowercase
     const char layoutLower[5][10] = {
-        {'1','2','3','4','5','6','7','8','9','0'},
-        {'q','w','e','r','t','y','u','i','o','p'},
-        {'a','s','d','f','g','h','j','k','l',';'},
-        {'z','x','c','v','b','n','m',',','.','?'},
-        {'*',' ',' ',' ',' ',' ',' ',' ',' ','<'},
+        {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0'},
+        {'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'},
+        {'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';'},
+        {'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '?'},
+        {'*', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '<'},
     };
 
     // uppercase
     const char layoutUpper[5][10] = {
-        {'1','2','3','4','5','6','7','8','9','0'},
-        {'Q','W','E','R','T','Y','U','I','O','P'},
-        {'A','S','D','F','G','H','J','K','L',';'},
-        {'Z','X','C','V','B','N','M',',','.','?'},
-        {'*',' ',' ',' ',' ',' ',' ',' ',' ','<'},
+        {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0'},
+        {'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'},
+        {'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';'},
+        {'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '?'},
+        {'*', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '<'},
     };
 
     // symbol
     const char layoutSymbol[5][10] = {
-        {'!','@','#','$','%','^','&','*','(', ')'},
-        {'-','_','=','+','[',']','{','}','\\','|'},
-        {':',';','\'','"','<','>',',','.','/',':'},
-        {'~','`', '@','#','!','?','+','-','=','_'},
-        {'*',' ',' ',' ',' ',' ',' ',' ',' ','<'},
+        {'!', '@', '#', '$', '%', '^', '&', '*', '(', ')'},
+        {'-', '_', '=', '+', '[', ']', '{', '}', '\\', '|'},
+        {':', ';', '\'', '"', '<', '>', ',', '.', '/', ':'},
+        {'~', '`', '@', '#', '!', '?', '+', '-', '=', '_'},
+        {'*', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '<'},
     };
 
     // Layout constants
-    static constexpr int KEY_W   = 11;
-    static constexpr int KEY_H   = 9;
+    static constexpr int KEY_W = 11;
+    static constexpr int KEY_H = 9;
     static constexpr int START_X = 3;
-    static constexpr int START_Y = 22; // below input bar
+    static constexpr int START_Y = 22;  // below input bar
 
     // Key dimensions for special keys (row 4)
     // col 0 = SHIFT/SYM (width KEY_W)

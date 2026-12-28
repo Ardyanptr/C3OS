@@ -32,7 +32,7 @@ inline void killCurrentApp() {
     currentApp = -1;
     anrActive = false;
     systemUIActive = true;
-    
+
     drawMenu();
 }
 
@@ -63,21 +63,30 @@ inline void anr_update_handler() {
     if (anrActive) {
         if (digitalRead(BUTTON_UP) == LOW || digitalRead(BUTTON_DOWN) == LOW) {
             anrSelect ^= 1;
-            while(digitalRead(BUTTON_UP) == LOW || digitalRead(BUTTON_DOWN) == LOW) { delay(10); esp_task_wdt_reset(); }
+            while (digitalRead(BUTTON_UP) == LOW || digitalRead(BUTTON_DOWN) == LOW) {
+                delay(10);
+                esp_task_wdt_reset();
+            }
         }
 
         if (digitalRead(BUTTON_OK) == LOW) {
-            while(digitalRead(BUTTON_OK) == LOW) { delay(10); esp_task_wdt_reset(); }
-            if (anrSelect == 0) { // Wait
+            while (digitalRead(BUTTON_OK) == LOW) {
+                delay(10);
+                esp_task_wdt_reset();
+            }
+            if (anrSelect == 0) {  // Wait
                 appLastBeat = millis();
                 anrActive = false;
-            } else { // Force Close
+            } else {  // Force Close
                 killCurrentApp();
             }
         }
 
         if (digitalRead(BUTTON_ACTION) == LOW) {
-            while(digitalRead(BUTTON_ACTION) == LOW) { delay(10); esp_task_wdt_reset(); }
+            while (digitalRead(BUTTON_ACTION) == LOW) {
+                delay(10);
+                esp_task_wdt_reset();
+            }
             appLastBeat = millis();
             anrActive = false;
         }

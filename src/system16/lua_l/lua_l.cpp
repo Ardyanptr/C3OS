@@ -16,6 +16,7 @@ extern "C" {
 #include "esp_task_wdt.h"
 #include "icons/icon.h"
 #include "system16/MemFusion/MemFusion.h"
+#include "system16/MemFusion/ECReader.h"
 #include "system16/shutdown.h"
 
 #define LUA_C89_NUMBERS
@@ -62,8 +63,8 @@ void lua_not_respond() {
     drawMenu();
 }
 
-const char *lua_stream_reader(lua_State *L, void *data, size_t *size) {
-    UARTLuaReader *reader = (UARTLuaReader *)data;
+const char* lua_stream_reader(lua_State* L, void* data, size_t* size) {
+    UARTLuaReader* reader = (UARTLuaReader*)data;
     static char buffer[128];
 
     if (reader->done) return NULL;
@@ -90,8 +91,8 @@ const char *lua_stream_reader(lua_State *L, void *data, size_t *size) {
     return buffer;
 }
 
-int l_c3_display_print(lua_State *L) {
-    const char *txt = luaL_checkstring(L, 1);
+int l_c3_display_print(lua_State* L) {
+    const char* txt = luaL_checkstring(L, 1);
     int x = luaL_checkinteger(L, 2);
     int y = luaL_checkinteger(L, 3);
 
@@ -99,19 +100,19 @@ int l_c3_display_print(lua_State *L) {
     return 0;
 }
 
-int l_c3_display_cls(lua_State *L) {
+int l_c3_display_cls(lua_State* L) {
     display.clearBuffer();
     display.setDrawColor(1);
     display.setFont(u8g2_font_5x7_tr);
     return 0;
 }
 
-int l_c3_display_update(lua_State *L) {
+int l_c3_display_update(lua_State* L) {
     display.sendBuffer();
     return 0;
 }
 
-int l_c3_drawFrame(lua_State *L) {
+int l_c3_drawFrame(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
@@ -121,7 +122,7 @@ int l_c3_drawFrame(lua_State *L) {
     return 0;
 }
 
-int l_c3_drawBox(lua_State *L) {
+int l_c3_drawBox(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
@@ -131,7 +132,7 @@ int l_c3_drawBox(lua_State *L) {
     return 0;
 }
 
-int l_c3_drawRBox(lua_State *L) {
+int l_c3_drawRBox(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
@@ -142,7 +143,7 @@ int l_c3_drawRBox(lua_State *L) {
     return 0;
 }
 
-int l_c3_drawRFrame(lua_State *L) {
+int l_c3_drawRFrame(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
@@ -153,7 +154,7 @@ int l_c3_drawRFrame(lua_State *L) {
     return 0;
 }
 
-int l_c3_drawLine(lua_State *L) {
+int l_c3_drawLine(lua_State* L) {
     int x0 = luaL_checkinteger(L, 1);
     int y0 = luaL_checkinteger(L, 2);
     int x1 = luaL_checkinteger(L, 3);
@@ -163,7 +164,7 @@ int l_c3_drawLine(lua_State *L) {
     return 0;
 }
 
-int l_c3_drawHLine(lua_State *L) {
+int l_c3_drawHLine(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
@@ -172,38 +173,38 @@ int l_c3_drawHLine(lua_State *L) {
     return 0;
 }
 
-int l_c3_setFont(lua_State *L) {
+int l_c3_setFont(lua_State* L) {
     int fontId = luaL_checkinteger(L, 1);
 
     switch (fontId) {
-    case 1:
-        display.setFont(u8g2_font_5x7_tr);
-        break;
-    case 2:
-        display.setFont(u8g2_font_6x10_tf);
-        break;
-    case 3:
-        display.setFont(u8g2_font_ncenB14_tr);
-        break;
-    case 4:
-        display.setFont(u8g2_font_4x6_tr);
-        break;
-    default:
-        display.setFont(u8g2_font_5x7_tr);
-        break;
+        case 1:
+            display.setFont(u8g2_font_5x7_tr);
+            break;
+        case 2:
+            display.setFont(u8g2_font_6x10_tf);
+            break;
+        case 3:
+            display.setFont(u8g2_font_ncenB14_tr);
+            break;
+        case 4:
+            display.setFont(u8g2_font_4x6_tr);
+            break;
+        default:
+            display.setFont(u8g2_font_5x7_tr);
+            break;
     }
 
     return 0;
 }
 
-int l_c3_drawBitmap(lua_State *L) {
+int l_c3_drawBitmap(lua_State* L) {
     int x = luaL_checkinteger(L, 1);
     int y = luaL_checkinteger(L, 2);
     int w = luaL_checkinteger(L, 3);
     int h = luaL_checkinteger(L, 4);
-    const char *name = luaL_checkstring(L, 5);
+    const char* name = luaL_checkstring(L, 5);
 
-    const uint8_t *bitmapPointer = nullptr;
+    const uint8_t* bitmapPointer = nullptr;
 
     if (strcmp(name, "image_Rpc_active_bits") == 0) {
         bitmapPointer = image_Rpc_active_bits;
@@ -222,13 +223,13 @@ int l_c3_drawBitmap(lua_State *L) {
     return 0;
 }
 
-int l_c3_print(lua_State *L) {
-    const char *msg = luaL_checkstring(L, 1);
+int l_c3_print(lua_State* L) {
+    const char* msg = luaL_checkstring(L, 1);
     Serial.println(msg);
     return 0;
 }
 
-int l_c3_map(lua_State *L) {
+int l_c3_map(lua_State* L) {
     int value = luaL_checkinteger(L, 1);
     int fromLow = luaL_checkinteger(L, 2);
     int fromHigh = luaL_checkinteger(L, 3);
@@ -241,7 +242,7 @@ int l_c3_map(lua_State *L) {
     return 1;
 }
 
-int l_c3_get_into_powersave(lua_State *L) {
+int l_c3_get_into_powersave(lua_State* L) {
     WiFi.setTxPower(WIFI_POWER_8_5dBm);
     WiFi.mode(WIFI_OFF);
     btStop();
@@ -249,7 +250,7 @@ int l_c3_get_into_powersave(lua_State *L) {
     return 0;
 }
 
-int l_c3_get_into_performance(lua_State *L) {
+int l_c3_get_into_performance(lua_State* L) {
     WiFi.setTxPower(WIFI_POWER_19_5dBm);
     WiFi.mode(WIFI_AP_STA);
     btStart();
@@ -257,7 +258,7 @@ int l_c3_get_into_performance(lua_State *L) {
     return 0;
 }
 
-int l_c3_set_cpu_clock(lua_State *L) {
+int l_c3_set_cpu_clock(lua_State* L) {
     int mhz = luaL_checkinteger(L, 1);
     if (mhz >= 10 && mhz <= 160) {
         setCpuFrequencyMhz(mhz);
@@ -267,14 +268,14 @@ int l_c3_set_cpu_clock(lua_State *L) {
     return 0;
 }
 
-int l_c3_file_exists(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
+int l_c3_file_exists(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
     lua_pushboolean(L, LittleFS.exists(path));
     return 1;
 }
 
-int l_c3_file_read(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
+int l_c3_file_read(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
     File f = LittleFS.open(path, "r");
     if (!f) {
         lua_pushnil(L);
@@ -286,9 +287,9 @@ int l_c3_file_read(lua_State *L) {
     return 1;
 }
 
-int l_c3_file_write(lua_State *L) {
-    const char *path = luaL_checkstring(L, 1);
-    const char *data = luaL_checkstring(L, 2);
+int l_c3_file_write(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    const char* data = luaL_checkstring(L, 2);
     File f = LittleFS.open(path, "w");
     if (!f) {
         lua_pushboolean(L, false);
@@ -300,17 +301,17 @@ int l_c3_file_write(lua_State *L) {
     return 1;
 }
 
-int l_c3_get_heap_kb(lua_State *L) {
+int l_c3_get_heap_kb(lua_State* L) {
     lua_pushinteger(L, ESP.getFreeHeap() / 1024);
     return 1;
 }
 
-int l_c3_get_heap(lua_State *L) {
+int l_c3_get_heap(lua_State* L) {
     lua_pushinteger(L, ESP.getFreeHeap());
     return 1;
 }
 
-int l_c3_sleep(lua_State *L) {
+int l_c3_sleep(lua_State* L) {
     int ms = luaL_checkinteger(L, 1);
     unsigned long t0 = millis();
 
@@ -327,8 +328,8 @@ int l_c3_sleep(lua_State *L) {
     return 0;
 }
 
-int l_c3_http_get(lua_State *L) {
-    const char *url = luaL_checkstring(L, 1);
+int l_c3_http_get(lua_State* L) {
+    const char* url = luaL_checkstring(L, 1);
 
     WiFiClientSecure client;
     client.setInsecure();
@@ -371,9 +372,9 @@ void initButtons() {
     btnAction.attachLongPressStart([]() { btnAction_Event = BTN_LONG; });
 }
 
-int l_c3_btn(lua_State *L) {
-    const char *name = luaL_checkstring(L, 1);
-    volatile BtnEvent *ev = nullptr;
+int l_c3_btn(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    volatile BtnEvent* ev = nullptr;
 
     if (!strcmp(name, "up"))
         ev = &btnUp_Event;
@@ -401,7 +402,7 @@ int l_c3_btn(lua_State *L) {
     return 1;
 }
 
-int l_c3_get_weather(lua_State *L) {
+int l_c3_get_weather(lua_State* L) {
     WiFiManager wm;
 
     display.clearBuffer();
@@ -419,8 +420,8 @@ int l_c3_get_weather(lua_State *L) {
         if (millis() - t0 > 10000) break;
     }
 
-    const char *city = luaL_checkstring(L, 1);
-    const char *apiKey = "4fbfd2ca772680021b44841cc923d442";
+    const char* city = luaL_checkstring(L, 1);
+    const char* apiKey = "4fbfd2ca772680021b44841cc923d442";
     String url = "http://api.openweathermap.org/data/2.5/weather?q=" + String(city) +
                  ",ID&units=metric&appid=" + String(apiKey);
 
@@ -458,23 +459,24 @@ int l_c3_get_weather(lua_State *L) {
     return 0;
 }
 
-int l_c3_get_uptime(lua_State *L) {
+int l_c3_get_uptime(lua_State* L) {
     lua_pushinteger(L, millis());
     return 1;
 }
 
-int l_c3_get_cpu(lua_State *L) {
+int l_c3_get_cpu(lua_State* L) {
     lua_pushinteger(L, getCpuFrequencyMhz());
     return 1;
 }
 
-int l_c3_shutdown(lua_State *L) {
+int l_c3_shutdown(lua_State* L) {
     safe_shutdown();
     return 0;
 }
 
 static lua_State* luaCreateState() {
-    lua_State *L = luaL_newstate();
+    lua_State* L = luaL_newstate();
+    if (!L) return nullptr;
     luaL_openlibs(L);
     lua_newtable(L);
     lua_checkstack(L, 1000);
@@ -515,16 +517,16 @@ static lua_State* luaCreateState() {
     return L;
 }
 
- 
-void runLuaScript(const char *path) {
+void runLuaScript(const char* path) {
     if (luaRunning) return;
     luaRunning = true;
 
-    lua_State *L = luaCreateState();
+    lua_State* L = luaCreateState();
 
-    String luaCode = swapPull(99);
-
-    luaRunning = true;
+    if (!L) {
+        luaRunning = false;
+        return;
+    }
 
     initButtons();
 
@@ -535,45 +537,12 @@ void runLuaScript(const char *path) {
     btnAction_Event = BTN_NONE;
     portEXIT_CRITICAL(&btnMux);
 
-    if (Settings::instance->get().memFusion == 0) {
-        char fixedPath[128];
-        if (path[0] != '/')
-            snprintf(fixedPath, sizeof(fixedPath), "/%s", path);
-        else
-            strncpy(fixedPath, path, sizeof(fixedPath) - 1);
-
-        File file = LittleFS.open(fixedPath, "r");
-        if (!file) {
-            Serial.printf("Lua file not found! %s\n", fixedPath);
-            return;
-        }
-
-        size_t len = file.size();
-        char *buf = new char[len + 1];
-        file.readBytes(buf, len);
-        buf[len] = 0;
-        file.close();
-
-        int loadStatus = luaL_loadbuffer(L, buf, len, fixedPath);
-
-        delete[] buf;
-
-        if (loadStatus == LUA_OK) {
-            if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
-                String err = lua_tostring(L, -1);
-                lua_close(L);
-                luaRunning = false;
-                lua_not_respond();
-            }
-        } else {
-            String err = lua_tostring(L, -1);
-            lua_close(L);
-            luaRunning = false;
+    const auto mode = Settings::instance->get().memFusion;
+    if (mode == 0 || mode == 3) {
+        if (!MemFusion::loadScript(L, path, mode == 3) || lua_pcall(L, 0, 0, 0) != LUA_OK) {
+            Serial.printf("[Lua] Cannot run %s\n", path);
             lua_not_respond();
         }
-
-        lua_close(L);
-        luaRunning = false;
     } else {
         Serial1.println("avr32:fusion-on:64");
         delay(100);
@@ -604,8 +573,7 @@ void runLuaScript(const char *path) {
             }
         }
 
-        while (Serial1.available())
-            Serial1.read();
+        while (Serial1.available()) Serial1.read();
         Serial1.println("mem:pull:99");
 
         UARTLuaReader readerState = {false};
@@ -619,6 +587,7 @@ void runLuaScript(const char *path) {
         }
     }
 
+    lua_close(L);
     portENTER_CRITICAL(&btnMux);
     btnUp_Event = BTN_NONE;
     btnDown_Event = BTN_NONE;
@@ -630,11 +599,15 @@ void runLuaScript(const char *path) {
     delay(100);
 }
 
-void runLuaScriptArgs(const char *path, const String &cmdline) {
+void runLuaScriptArgs(const char* path, const String& cmdline) {
     if (luaRunning) return;
     luaRunning = true;
 
-    lua_State *L = luaCreateState();
+    lua_State* L = luaCreateState();
+    if (!L) {
+        luaRunning = false;
+        return;
+    }
 
     lua_newtable(L);
     lua_pushstring(L, path);
@@ -671,7 +644,7 @@ void runLuaScriptArgs(const char *path, const String &cmdline) {
     }
 
     size_t fileLen = file.size();
-    char *buf = new char[fileLen + 1];
+    char* buf = new char[fileLen + 1];
     file.readBytes(buf, fileLen);
     buf[fileLen] = 0;
     file.close();

@@ -16,12 +16,12 @@ namespace UX {
 
 // Haptic feedback simulation using visual pulses
 class HapticFeedback {
-  private:
+   private:
     static inline float pulseIntensity = 0.0f;
     static inline unsigned long pulseStart = 0;
     static inline bool isPulsing = false;
 
-  public:
+   public:
     static void triggerClick() {
         pulseIntensity = 1.0f;
         pulseStart = millis();
@@ -63,12 +63,12 @@ class HapticFeedback {
 
 // Subtle cursor animation for better focus indication
 class AnimatedCursor {
-  private:
+   private:
     static inline float cursorPhase = 0.0f;
     static inline int targetX = 0, targetY = 0;
     static inline int currentX = 0, currentY = 0;
 
-  public:
+   public:
     static void setTarget(int x, int y) {
         targetX = x;
         targetY = y;
@@ -89,14 +89,14 @@ class AnimatedCursor {
 
 // Button press visual feedback
 class ButtonFeedback {
-  private:
+   private:
     static inline bool isUpPressed = false;
     static inline bool isDownPressed = false;
     static inline bool isOkPressed = false;
     static inline bool isActionPressed = false;
     static inline unsigned long pressStart = 0;
 
-  public:
+   public:
     static void update() {
         bool upPressed = (digitalRead(BUTTON_UP_PIN) == LOW);
         bool downPressed = (digitalRead(BUTTON_DOWN_PIN) == LOW);
@@ -117,7 +117,7 @@ class ButtonFeedback {
 
 // Smooth transition effects
 class TransitionEffects {
-  public:
+   public:
     static void fadeIn() {
         for (int i = 0; i <= 255; i += 15) {
             display.setContrast(i);
@@ -156,12 +156,12 @@ class TransitionEffects {
 
 // Status indicator with smooth animations
 class StatusIndicator {
-  private:
+   private:
     static inline float progress = 0.0f;
     static inline float targetProgress = 0.0f;
     static inline unsigned long lastUpdate = 0;
 
-  public:
+   public:
     static void setProgress(float value) { targetProgress = constrain(value, 0.0f, 1.0f); }
 
     static void update() {
@@ -182,8 +182,8 @@ class StatusIndicator {
 
 // Enhanced alert system with animations
 class AnimatedAlert {
-  public:
-    static void showAlert(const char *title, const char *message) {
+   public:
+    static void showAlert(const char* title, const char* message) {
         for (int y = -64; y <= 10; y += 4) {
             display.clearBuffer();
             display.drawRFrame(10, y, 108, 44, 4);
@@ -216,7 +216,7 @@ class AnimatedAlert {
 
 // Enhanced input feedback
 class InputFeedback {
-  public:
+   public:
     static void showTypingIndicator() {
         static float phase = 0.0f;
         phase += 0.2f;
@@ -250,7 +250,7 @@ class InputFeedback {
 
 // Memory usage indicator
 class MemoryMonitor {
-  public:
+   public:
     static void drawMemoryBar() {
         size_t freeHeap = ESP.getFreeHeap();
         size_t totalHeap = ESP.getHeapSize();
@@ -268,4 +268,4 @@ class MemoryMonitor {
     }
 };
 
-} // namespace UX
+}  // namespace UX

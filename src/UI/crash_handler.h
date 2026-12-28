@@ -53,7 +53,11 @@ static inline void showCrashInfo() {
     display.drawStr(5, 62, "OK: Recovery");
 
     display.sendBuffer();
-    btnOK.attachClick([]() { isOnErrorFlag = false; delay(50); C3OSRecovery(); });
+    btnOK.attachClick([]() {
+        isOnErrorFlag = false;
+        delay(50);
+        C3OSRecovery();
+    });
 
     while (isOnErrorFlag) {
         btnOK.tick();

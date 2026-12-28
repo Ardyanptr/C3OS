@@ -64,12 +64,18 @@ static void gatherNonWhitelistedFiles(const String& dirPath, std::vector<String>
         bool isDir = file.isDirectory();
 
         bool keep = false;
-        if (path == "/init.lua") keep = true;
-        else if (path == "/bin" || path.startsWith("/bin/")) keep = true;
-        else if (path == "/cfg" || path.startsWith("/cfg/")) keep = true;
-        else if (path == "/systemd" || path.startsWith("/systemd/")) keep = true;
-        else if (path == "/security" || path.startsWith("/security/")) keep = true;
-        else if (path == "/GameClient" || path.startsWith("/GameClient/")) keep = true;
+        if (path == "/init.lua")
+            keep = true;
+        else if (path == "/bin" || path.startsWith("/bin/"))
+            keep = true;
+        else if (path == "/cfg" || path.startsWith("/cfg/"))
+            keep = true;
+        else if (path == "/systemd" || path.startsWith("/systemd/"))
+            keep = true;
+        else if (path == "/security" || path.startsWith("/security/"))
+            keep = true;
+        else if (path == "/GameClient" || path.startsWith("/GameClient/"))
+            keep = true;
 
         if (isDir) {
             file.close();

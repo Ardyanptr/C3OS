@@ -74,10 +74,7 @@ void startService() {
             services[i].lastHeartbeat = millis();
 
             BaseType_t ok = xTaskCreate(
-                serviceTaskWrapper,
-                services[i].name,
-                services[i].stack,
-                (void*)&services[i],
+                serviceTaskWrapper, services[i].name, services[i].stack, (void*)&services[i],
                 (uint8_t)services[i].priority,  // Menggunakan priority yang didaftarkan
                 &services[i].handle);
 
@@ -102,9 +99,7 @@ void updateServiceHeartbeat(const char* name) {
     }
 }
 
-int getServiceCount() {
-    return count;
-}
+int getServiceCount() { return count; }
 
 ServiceInfo getServiceInfo(int index) {
     if (index < 0 || index >= count) {
@@ -163,13 +158,9 @@ bool startServiceByName(const char* name) {
                 services[i].stopRequest = false;
                 services[i].lastHeartbeat = millis();
 
-                BaseType_t ok = xTaskCreate(
-                    serviceTaskWrapper,
-                    services[i].name,
-                    services[i].stack,
-                    (void*)&services[i],
-                    (uint8_t)services[i].priority,
-                    &services[i].handle);
+                BaseType_t ok = xTaskCreate(serviceTaskWrapper, services[i].name, services[i].stack,
+                                            (void*)&services[i], (uint8_t)services[i].priority,
+                                            &services[i].handle);
 
                 xSemaphoreGive(services[i].lock);
                 return ok == pdPASS;

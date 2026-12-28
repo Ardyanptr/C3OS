@@ -65,13 +65,8 @@ inline void check_sys_integrity() {
     if (!eepromOk) needsRepair = true;
 
     uint8_t hdr[8] = {0};
-    if (eepromOk && eeprom.readBlock(0x0000, hdr, 8)) {
-        uint8_t bright = hdr[0];
-        uint32_t st = ((uint32_t)hdr[4] << 24) | ((uint32_t)hdr[5] << 16) | ((uint32_t)hdr[6] << 8) | hdr[7];
-        if (bright == 0xFF || st == 0 || st == 0xFFFFFFFF) {
-            needsRepair = true;
-        }
-    } else if (eepromOk) {
+    if (eepromOk && !eeprom.readBlock(0, hdr, sizeof(hdr))) {
+        eepromOk = false;
         needsRepair = true;
     }
 
@@ -162,46 +157,7 @@ inline void check_sys_integrity() {
     if (eepromOk) {
         drawRepair("EEPROM OK - skipping repair", pct);
     } else {
-        const uint16_t total = 32768;
-        const uint16_t chunk = 64;
-        uint8_t buf[chunk];
-        memset(buf, 0xFF, sizeof(buf));
-        uint16_t written = 0;
-        bool needsFormat = false;
-        for (uint16_t i = 0; i < total; i += chunk) {
-            uint8_t readBack[chunk] = {0};
-            if (!eeprom.readBlock(i, readBack, chunk)) {
-                needsFormat = true;
-                break;
-            }
-            bool match = true;
-            for (uint16_t j = 0; j < chunk; ++j) {
-                if (buf[j] != readBack[j]) {
-                    match = false;
-                    break;
-                }
-            }
-            if (!match) {
-                needsFormat = true;
-                break;
-            }
-        }
-        if (needsFormat) {
-            while (written < total) {
-                esp_task_wdt_reset();
-                uint16_t toWrite = min<uint16_t>(chunk, total - written);
-                eeprom.writeBlock(written, buf, toWrite);
-                written += toWrite;
-                pct = (uint8_t)((written * 60UL) / total);
-                drawRepair("Formatting EEPROM...", pct);
-                delay(4);
-            }
-            uint8_t defaults[8] = {120, 0, 0, 0, 0, 0x01, 0xD4, 0xC0};
-            eeprom.writeBlock(0x0000, defaults, 8);
-            pct = 65;
-            drawRepair("Writing defaults...", pct);
-            delay(120);
-        }
+        drawRepair("EEPROM unavailable", 65);
     }
 
     drawRepair("Recalibrating services...", 80);
@@ -223,7 +179,7 @@ inline void check_sys_integrity() {
     display.setFont(u8g2_font_6x10_tf);
     display.drawStr(2, 18, "Repairs Completed");
     display.setFont(u8g2_font_4x6_tr);
-    display.drawStr(2, 32, eepromOk ? "EEPROM Restored" : "EEPROM Skipped");
+    display.drawStr(2, 32, eepromOk ? "EEPROM Checked" : "EEPROM Skipped");
     display.drawStr(2, 40, boardOk ? "Board ID: OK" : "Board ID: WARN");
     display.drawStr(2, 48, heapOk ? "Heap: OK" : "Heap: LOW");
     display.drawStr(2, 56, lastErrOk ? "Last Error: OK" : "Last Error: CLEARED");

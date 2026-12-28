@@ -1,3 +1,4 @@
+#include "system16/prism/Prism.h"
 #include "backapp.h"
 
 #include <Arduino.h>
@@ -14,14 +15,14 @@ SemaphoreHandle_t i2cMutex;
 
 DFRobot_VL53L0X pocket_det;
 
-void BA_CPUTemp(void *param) {
+void BA_CPUTemp(void* param) {
     temp_sensor_config_t temp_sensor = TSENS_CONFIG_DEFAULT();
     temp_sensor.dac_offset = TSENS_DAC_L2;
     temp_sensor_set_config(temp_sensor);
     temp_sensor_start();
 
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         float result = 0;
         temp_sensor_read_celsius(&result);
@@ -36,7 +37,7 @@ void BA_CPUTemp(void *param) {
     }
 }
 
-void BA_WiFi(void *param) {
+void BA_WiFi(void* param) {
     int animFrame = 0;
     WiFi.setAutoReconnect(true);
 
@@ -46,7 +47,7 @@ void BA_WiFi(void *param) {
     }
 
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         if (Settings::instance->get().wifi) {
             if (xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(50))) {
@@ -79,12 +80,12 @@ void BA_WiFi(void *param) {
     }
 }
 
-void BA_LED(void *param) {
+void BA_LED(void* param) {
     int duty = 0;
     int fadeAmount = 1;
 
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         for (int duty = 0; duty <= 255; duty++) {
             ledcWrite(0, duty);
@@ -98,18 +99,18 @@ void BA_LED(void *param) {
     }
 }
 
-void BA_HEAP_ALLOCATOR(void *param) {
+void BA_HEAP_ALLOCATOR(void* param) {
     const TickType_t sampleInterval = 2000 / portTICK_PERIOD_MS;
     const TickType_t microSleep = 10 / portTICK_PERIOD_MS;
 
     const size_t blockSizes[] = {64, 128, 256, 96, 32};
     const size_t numBlocks = sizeof(blockSizes) / sizeof(blockSizes[0]);
 
-    void *blocks[numBlocks];
+    void* blocks[numBlocks];
     memset(blocks, 0, sizeof(blocks));
 
     for (;;) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         size_t freeHeap = ESP.getFreeHeap();
         size_t minFree = ESP.getMinFreeHeap();
@@ -141,7 +142,7 @@ void BA_HEAP_ALLOCATOR(void *param) {
         }
 
         if (freeHeap > 40 * 1024) {
-            void *probe = malloc(1024);
+            void* probe = malloc(1024);
             if (probe) {
                 memset(probe, 0, 1024);
                 free(probe);
@@ -152,9 +153,9 @@ void BA_HEAP_ALLOCATOR(void *param) {
     }
 }
 
-void BA_EME_RESTART_COMBINATION(void *param) {
+void BA_EME_RESTART_COMBINATION(void* param) {
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         if (digitalRead(BUTTON_OK) == LOW && digitalRead(BUTTON_ACTION) == LOW &&
             digitalRead(BUTTON_UP) == LOW) {
@@ -165,12 +166,12 @@ void BA_EME_RESTART_COMBINATION(void *param) {
     }
 }
 
-void BA_BATTERY(void *param) {
+void BA_BATTERY(void* param) {
     unsigned long lastRead = 0;
     const unsigned long interval = 3000;
 
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         unsigned long now = millis();
         if (now - lastRead >= interval) {
@@ -209,11 +210,11 @@ void BA_BATTERY(void *param) {
     }
 }
 
-void BA_TIMERTICK(void *param) {
+void BA_TIMERTICK(void* param) {
     TickType_t last = xTaskGetTickCount();
 
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         if (timerIsRunning) timerTick();
 
@@ -221,7 +222,7 @@ void BA_TIMERTICK(void *param) {
     }
 }
 
-void BA_POCKET_DETECTION(void *param) {
+void BA_POCKET_DETECTION(void* param) {
     bool inPocket = false;
     bool isUserTooClose = false;
 
@@ -237,12 +238,13 @@ void BA_POCKET_DETECTION(void *param) {
 
     uint8_t contrast = Settings::instance->get().oledContrast;
 
-    while (!serviceStopRequested((const char *)param)) {
-        updateServiceHeartbeat((const char *)param);
+    while (!serviceStopRequested((const char*)param)) {
+        updateServiceHeartbeat((const char*)param);
 
         uint16_t raw = 0;
 
         raw = pocket_det.getDistance();
+        Prism::publishDistance(raw);
 
         if (raw > 0 && raw < proximity_value) {
             if (millis() - pocketTimer > 2000) {
@@ -269,9 +271,9 @@ void BA_POCKET_DETECTION(void *param) {
     }
 }
 
-void BA_ESP8266_CHECK(void *param) {
+void BA_ESP8266_CHECK(void* param) {
     while (true) {
-        updateServiceHeartbeat((const char *)param);
+        updateServiceHeartbeat((const char*)param);
 
         sendCommand("avr32:get-heap");
         vTaskDelay(1000 / portTICK_PERIOD_MS);

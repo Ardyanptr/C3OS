@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "test.pulse",
+  "name": "Admin Pulse",
+  "version": "0.1",
+  "runtime": "native",
+  "entrypoint": "builtin.pulse",
+  "mode": "hybrid",
+  "permissions": [
+    "display"
+  ]
+}

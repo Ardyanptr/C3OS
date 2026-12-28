@@ -6,10 +6,10 @@
 namespace StateManager {
 
 struct SystemState {
-    uint32_t magic;       // 0x53544154 (STAT)
+    uint32_t magic;  // 0x53544154 (STAT)
     int lastMenuIndex;
-    int lastAppIndex;     // -1 if none
-    uint8_t dirtyFlag;    // 1 if running, 0 if clean shutdown
+    int lastAppIndex;   // -1 if none
+    uint8_t dirtyFlag;  // 1 if running, 0 if clean shutdown
     uint32_t checksum;
 };
 
@@ -31,7 +31,7 @@ inline void saveState(int menuIdx, int appIdx, bool dirty) {
     state.lastAppIndex = appIdx;
     state.dirtyFlag = dirty ? 1 : 0;
     state.checksum = calculateChecksum(state);
-    
+
     File f = LittleFS.open(STATE_FILE, "w");
     if (f) {
         f.write((uint8_t*)&state, sizeof(SystemState));
@@ -50,11 +50,11 @@ inline bool loadState(SystemState& state) {
         return false;
     }
     f.close();
-    
+
     if (state.magic != 0x53544154) return false;
     if (state.checksum != calculateChecksum(state)) return false;
-    
+
     return true;
 }
 
-} // namespace StateManager
+}  // namespace StateManager

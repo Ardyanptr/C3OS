@@ -10,12 +10,7 @@
 
 class PowerManager {
    public:
-    enum Profile {
-        Performance,
-        Balanced,
-        PowerSave,
-        UltraSaver
-    };
+    enum Profile { Performance, Balanced, PowerSave, UltraSaver };
 
     typedef void (*Callback)();
     typedef void (*DisplayPowerCallback)(bool on);

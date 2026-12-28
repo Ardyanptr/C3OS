@@ -1,3 +1,4 @@
+#include "system16/prism/Prism.h"
 #include "power_manager.h"
 #include "component/liveness.h"
 #include "component/service.h"
@@ -10,8 +11,8 @@
 // Background services that are not worth their RAM/CPU while UltraSaver is on.
 // Timer and EME_RESTART stay: the first drives the clock, the second is the
 // emergency reset combo.
-static const char* const PARKED_SERVICES[] = {"CPUTemp",       "WiFiCheck",   "WiFiMonitor",
-                                              "Pocket Detection", "ESP8266 Check", "Heap Allocator"};
+static const char* const PARKED_SERVICES[] = {
+    "CPUTemp", "WiFiCheck", "WiFiMonitor", "Pocket Detection", "ESP8266 Check", "Heap Allocator"};
 static const uint8_t PARKED_COUNT = sizeof(PARKED_SERVICES) / sizeof(PARKED_SERVICES[0]);
 
 static inline void cfg_pm(uint32_t max_mhz, uint32_t min_mhz, bool light_sleep) {
@@ -166,6 +167,7 @@ void PowerManager::loop() {
 }
 
 void PowerManager::lightSleep(uint64_t wake_gpio_mask, bool wake_low) {
+    Prism::lightSleep(true);
     if (_displayPower) _displayPower(false);
     if (_preSleep) _preSleep();
 
@@ -174,7 +176,8 @@ void PowerManager::lightSleep(uint64_t wake_gpio_mask, bool wake_low) {
 
         for (int gpio = 0; gpio < 32; ++gpio) {
             if (wake_gpio_mask & (1ULL << gpio)) {
-                gpio_wakeup_enable((gpio_num_t)gpio, wake_low ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+                gpio_wakeup_enable((gpio_num_t)gpio,
+                                   wake_low ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
             }
         }
         esp_sleep_enable_gpio_wakeup();
@@ -185,6 +188,7 @@ void PowerManager::lightSleep(uint64_t wake_gpio_mask, bool wake_low) {
     WiFi.setSleep(true);
 
     esp_light_sleep_start();
+    Prism::lightSleep(false);
 
     WiFi.setSleep(_profile != Performance);
 
@@ -193,6 +197,7 @@ void PowerManager::lightSleep(uint64_t wake_gpio_mask, bool wake_low) {
 }
 
 void PowerManager::deepSleep(uint64_t wake_gpio_mask, bool wake_low) {
+    Prism::shutdown();
     if (_displayPower) _displayPower(false);
     if (_preSleep) _preSleep();
 

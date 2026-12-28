@@ -31,7 +31,7 @@ class Chip8 {
 
     U8G2* oled;
 
-    // ========== CRASH DETECTION VARIABLES ==========
+    // CRASH DETECTION VARIABLES
     unsigned long lastInstructionTime;
     unsigned long lastPC;
     int samePCCount;
@@ -114,9 +114,7 @@ class Chip8 {
         timerAlarmEnable(watchdogTimer);
     }
 
-    static void IRAM_ATTR onWatchdogTimeout() {
-        watchdogTriggered = true;
-    }
+    static void IRAM_ATTR onWatchdogTimeout() { watchdogTriggered = true; }
 
     void feedWatchdog() {
         if (watchdogTimer) {
@@ -164,13 +162,9 @@ class Chip8 {
     }
 
     void start() {
-        xTaskCreate(
-            this->engineTask,
-            "Chip8_Engine",
-            8192,
-            this,
-            2,  // Priority lebih tinggi
-            &_taskHandle);
+        xTaskCreate(this->engineTask, "Chip8_Engine", 8192, this,
+                    2,  // Priority lebih tinggi
+                    &_taskHandle);
     }
 
     void stop() {
@@ -323,8 +317,8 @@ class Chip8 {
         // Print V registers
         Serial.println("V registers:");
         for (int i = 0; i < 16; i += 4) {
-            Serial.printf("  V%X:%02X V%X:%02X V%X:%02X V%X:%02X\n",
-                          i, V[i], i + 1, V[i + 1], i + 2, V[i + 2], i + 3, V[i + 3]);
+            Serial.printf("  V%X:%02X V%X:%02X V%X:%02X V%X:%02X\n", i, V[i], i + 1, V[i + 1],
+                          i + 2, V[i + 2], i + 3, V[i + 3]);
         }
 
         // Print stack trace
@@ -371,11 +365,11 @@ class Chip8 {
             int tw = oled->getStrWidth(layerNotifyText);
 
             oled->setDrawColor(0);
-            oled->drawBox(64 - (tw/2) - 2, 52, tw + 4, 10);
+            oled->drawBox(64 - (tw / 2) - 2, 52, tw + 4, 10);
             oled->setDrawColor(1);
-            oled->drawFrame(64 - (tw/2) - 2, 52, tw + 4, 10);
+            oled->drawFrame(64 - (tw / 2) - 2, 52, tw + 4, 10);
 
-            oled->drawStr(64 - (tw/2), 60, layerNotifyText);
+            oled->drawStr(64 - (tw / 2), 60, layerNotifyText);
         }
 
         // Tampilkan crash indicator
@@ -479,8 +473,7 @@ class Chip8 {
                 break;
             case 0x5000:
                 if ((opcode & 0x000F) == 0) {
-                    if (V[(opcode & 0x0F00) >> 8] == V[(opcode & 0x00F0) >> 4])
-                        pc += 2;
+                    if (V[(opcode & 0x0F00) >> 8] == V[(opcode & 0x00F0) >> 4]) pc += 2;
                 }
                 break;
             case 0x6000:
@@ -494,8 +487,7 @@ class Chip8 {
                 break;
             case 0x9000:
                 if ((opcode & 0x000F) == 0) {
-                    if (V[(opcode & 0x0F00) >> 8] != V[(opcode & 0x00F0) >> 4])
-                        pc += 2;
+                    if (V[(opcode & 0x0F00) >> 8] != V[(opcode & 0x00F0) >> 4]) pc += 2;
                 }
                 break;
             case 0xA000:

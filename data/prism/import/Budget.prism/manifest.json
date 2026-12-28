@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "test.budget",
+  "name": "Admin Budget",
+  "version": "0.1",
+  "runtime": "lua",
+  "entrypoint": "main.lua",
+  "mode": "service",
+  "permissions": []
+}

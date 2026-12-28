@@ -16,9 +16,8 @@ extern SemaphoreHandle_t i2cMutex;
 #define BUTTON_ACTION 3
 
 #define EEPROM_ADDR 0x50
-#define EEPROM_SIZE 32668
+#define EEPROM_SIZE 32768
 #define PAGE_SIZE 64
-#define INIT_FLAG_ADDR 0
 
 #define SCREEN_H 64
 #define LINE_HEIGHT 16
@@ -28,7 +27,7 @@ extern SemaphoreHandle_t i2cMutex;
 #define ESP32_VERSION "1.0.6"
 
 class C3OSDisplay : public U8G2_SSD1315_128X64_NONAME_F_HW_I2C {
-public:
+   public:
     C3OSDisplay(const u8g2_cb_t* rotation, uint8_t reset)
         : U8G2_SSD1315_128X64_NONAME_F_HW_I2C(rotation, reset) {}
 
@@ -36,7 +35,7 @@ public:
     void sendChangedBuffer(bool forceFull = false);
     void clearBuffer();
 
-private:
+   private:
     static constexpr uint8_t tileColumns = 16;
     static constexpr uint8_t tileRows = 8;
     uint8_t lastFrame[tileColumns * tileRows * 8];

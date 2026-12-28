@@ -20,6 +20,4 @@ inline float easeOutBack(float t) {
     return 1 + c3 * pow(t - 1, 3) + c1 * pow(t - 1, 2);
 }
 
-inline float lerp(float a, float b, float f) {
-    return a + f * (b - a);
-}
+inline float lerp(float a, float b, float f) { return a + f * (b - a); }

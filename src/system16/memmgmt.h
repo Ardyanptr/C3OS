@@ -12,13 +12,7 @@ struct MonitorConfig {
     UBaseType_t minStackThreshold = 100;
 };
 
-enum class Event {
-    OK,
-    HEAP_LOW,
-    HEAP_CRITICAL,
-    STACK_LOW,
-    HEAP_LEAK
-};
+enum class Event { OK, HEAP_LOW, HEAP_CRITICAL, STACK_LOW, HEAP_LEAK };
 
 inline MonitorConfig config;
 
@@ -32,8 +26,7 @@ inline Event checkTask(const char* taskName = nullptr) {
         return Event::HEAP_LOW;
     }
 
-    if (uxTaskGetStackHighWaterMark(NULL) < config.minStackThreshold)
-        return Event::STACK_LOW;
+    if (uxTaskGetStackHighWaterMark(NULL) < config.minStackThreshold) return Event::STACK_LOW;
 
     return Event::OK;
 }
@@ -77,9 +70,7 @@ inline void monitorLoop(const char* taskName = nullptr) {
     }
 }
 
-inline UBaseType_t stackLeft(TaskHandle_t h) {
-    return h ? uxTaskGetStackHighWaterMark(h) : 0;
-}
+inline UBaseType_t stackLeft(TaskHandle_t h) { return h ? uxTaskGetStackHighWaterMark(h) : 0; }
 
 inline bool isCurrentTaskStackLow() {
     return uxTaskGetStackHighWaterMark(NULL) < config.minStackThreshold;

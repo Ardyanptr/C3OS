@@ -5,19 +5,17 @@ const char* CrashEngine::LOG_PATH = "/cfg/crash_metrics.json";
 const char* CrashEngine::CONFIG_PATH = "/cfg/crash_config.json";
 bool CrashEngine::_coreDumpEnabled = true;
 
-// Use RTC memory to survive across reboots (if not power-cycled)
 RTC_NOINIT_ATTR CrashLog rtcCrashLog;
 RTC_NOINIT_ATTR uint32_t rtcCrashMagic;
 
-#define CRASH_MAGIC 0x5AFE106 // "SAFE LOG"
+#define CRASH_MAGIC 0x5AFE106
 
 void CrashEngine::begin() {
-    if (!LittleFS.begin(true)) {
+    if (!LittleFS.begin(false)) {
         Serial.println("LittleFS Mount Failed");
         return;
     }
 
-    // Load config
     if (LittleFS.exists(CONFIG_PATH)) {
         File f = LittleFS.open(CONFIG_PATH, "r");
         JsonDocument doc;
@@ -26,12 +24,11 @@ void CrashEngine::begin() {
         f.close();
     }
 
-    // Check if we have a pending crash in RTC memory
     if (rtcCrashMagic == CRASH_MAGIC) {
         if (_coreDumpEnabled) {
             saveLog(rtcCrashLog);
         }
-        rtcCrashMagic = 0; // Clear magic
+        rtcCrashMagic = 0;
     }
 }
 
@@ -40,28 +37,20 @@ void CrashEngine::captureCrash(const char* appName, uint32_t errorCode) {
     strncpy(rtcCrashLog.appName, appName, 31);
     rtcCrashLog.appName[31] = '\0';
     rtcCrashLog.freeHeap = ESP.getFreeHeap();
-    rtcCrashLog.resetReason = (uint8_t)esp_reset_reason();
+    rtcCrashLog.resetReason = ESP_RST_SW;
     rtcCrashLog.errorCode = errorCode;
     rtcCrashLog.timestamp = millis();
-    
+
     rtcCrashMagic = CRASH_MAGIC;
 
-    // Try to write to FS immediately if we are not in a hard panic
-    // (Software simulated crashes)
-    if (_coreDumpEnabled) {
-        saveLog(rtcCrashLog);
-        rtcCrashMagic = 0; // Already saved
-    }
-
+    // Persist on the next boot, when memory is available again.
     Serial.printf("CRASH CAPTURED: %s, Code: 0x%X\n", appName, errorCode);
-    
+
     delay(100);
     esp_restart();
 }
 
-bool CrashEngine::shouldEnterSafeMode() {
-    return LittleFS.exists(LOG_PATH);
-}
+bool CrashEngine::shouldEnterSafeMode() { return LittleFS.exists(LOG_PATH); }
 
 bool CrashEngine::loadLog(CrashLog& log) {
     if (!LittleFS.exists(LOG_PATH)) return false;
@@ -71,9 +60,14 @@ bool CrashEngine::loadLog(CrashLog& log) {
     DeserializationError error = deserializeJson(doc, f);
     f.close();
 
-    if (error) return false;
+    if (error || !doc["app"].is<const char*>() || !doc["code"].is<uint32_t>()) {
+        Serial.println("[Crash] Ignoring invalid report");
+        LittleFS.rename(LOG_PATH, "/cfg/crash_metrics.bad");
+        return false;
+    }
 
     strncpy(log.appName, doc["app"] | "Unknown", 31);
+    log.appName[31] = 0;
     log.freeHeap = doc["heap"] | 0;
     log.resetReason = doc["reason"] | 0;
     log.errorCode = doc["code"] | 0;
@@ -98,12 +92,12 @@ void CrashEngine::setCoreDumpEnabled(bool enabled) {
     f.close();
 }
 
-bool CrashEngine::isCoreDumpEnabled() {
-    return _coreDumpEnabled;
-}
+bool CrashEngine::isCoreDumpEnabled() { return _coreDumpEnabled; }
 
 void CrashEngine::saveLog(const CrashLog& log) {
+    if (!LittleFS.exists("/cfg")) LittleFS.mkdir("/cfg");
     File f = LittleFS.open(LOG_PATH, "w");
+    if (!f) return;
     JsonDocument doc;
     doc["app"] = log.appName;
     doc["heap"] = log.freeHeap;
@@ -130,22 +124,18 @@ void CrashEngine::simulateMemoryLeak() {
 void CrashEngine::simulateNullPointer() {
     Serial.println("Simulating Null Pointer...");
     int* p = NULL;
-    *p = 123; // This will trigger a panic on most ESP32-C3 configurations
-    // If it doesn't immediately panic, we call captureCrash manually for the simulation
+    *p = 123;
     captureCrash("SimNull", 0x0000);
 }
 
 void CrashEngine::simulateWatchdogTimeout() {
     Serial.println("Simulating Watchdog Timeout...");
-    // Disable WDT reset in this loop to force hardware WDT if enabled
     while (true) {
-        // Just spin
+        // Halt
     }
 }
 
 void CrashEngine::simulateSelfDestruct() {
     Serial.println("!!! SIMULATING SELF-DESTRUCT !!!");
-    
-    // Capture crash with self-destruct marker
     captureCrash("SelfDestruct", 0xDE5701D);
 }

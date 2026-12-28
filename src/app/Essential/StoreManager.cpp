@@ -18,11 +18,11 @@ extern "C" {
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-// ================= SAFE INSTALL =================
-bool checkLuaSyntax_File(const char *path);
-bool hasSensitiveAPI_File(const char *path);
+// SAFE INSTALL
+bool checkLuaSyntax_File(const char* path);
+bool hasSensitiveAPI_File(const char* path);
 
-// ================= DATA =================
+// DATA
 struct StoreApp_Store {
     String name;
     String url;
@@ -44,7 +44,7 @@ struct StoreApp_Cache {
 
 std::vector<StoreApp_Store> storeItems_Store;
 
-// ================= STATE =================
+// STATE
 enum StoreView_Store {
     VIEW_LIST_Store,
     VIEW_OVERVIEW_Store,
@@ -72,14 +72,14 @@ static String pendinFile_Store;
 
 float visualProgress_Store = 0;
 
-// ================= FORWARD =================
+// FORWARD
 void setView_Store(StoreView_Store v);
 bool downloadApp_Store(String url, String file);
-void fetchStore_Store(const char *url);
+void fetchStore_Store(const char* url);
 
 void drawWarning_Store();
 
-// ================= BUTTON =================
+// BUTTON
 void onUp_Store() {
     if (cursor_Store > 0) cursor_Store--;
     if (cursor_Store < offset_Store) offset_Store = cursor_Store;
@@ -125,7 +125,7 @@ void onWarningCancel() {
     setView_Store(VIEW_LIST_Store);
 }
 
-// ================= VIEW SWITCH =================
+// VIEW SWITCH
 void setView_Store(StoreView_Store v) {
     storeView_Store = v;
     needRedraw_Store = true;
@@ -135,35 +135,35 @@ void setView_Store(StoreView_Store v) {
     btnOK.reset();
 
     switch (v) {
-    case VIEW_LIST_Store:
-        btnUp.attachClick(onUp_Store);
-        btnDown.attachClick(onDown_Store);
-        btnOK.attachClick(onOK_Store);
-        btnOK.attachLongPressStart(onBack_Store);
-        break;
+        case VIEW_LIST_Store:
+            btnUp.attachClick(onUp_Store);
+            btnDown.attachClick(onDown_Store);
+            btnOK.attachClick(onOK_Store);
+            btnOK.attachLongPressStart(onBack_Store);
+            break;
 
-    case VIEW_OVERVIEW_Store:
-        btnOK.attachClick(onInstall_Store);
-        btnOK.attachLongPressStart(onOverviewBack_Store);
-        break;
+        case VIEW_OVERVIEW_Store:
+            btnOK.attachClick(onInstall_Store);
+            btnOK.attachLongPressStart(onOverviewBack_Store);
+            break;
 
-    case VIEW_WIFI_ERROR_Store:
-        btnOK.attachClick(onWiFiRetry_Store);
-        btnOK.attachLongPressStart(onWiFiExit_Store);
-        break;
+        case VIEW_WIFI_ERROR_Store:
+            btnOK.attachClick(onWiFiRetry_Store);
+            btnOK.attachLongPressStart(onWiFiExit_Store);
+            break;
 
-    case VIEW_WARNING_Store:
-        btnOK.attachClick(onWarningOK_Store);
-        btnOK.attachLongPressStart(onWarningCancel);
-        break;
+        case VIEW_WARNING_Store:
+            btnOK.attachClick(onWarningOK_Store);
+            btnOK.attachLongPressStart(onWarningCancel);
+            break;
 
-    default:
-        break;
+        default:
+            break;
     }
 }
 
-// ================= UI =================
-void drawTetBoxWrap(int x, int y, int w, int h, const char *text) {
+// UI
+void drawTetBoxWrap(int x, int y, int w, int h, const char* text) {
     int lineH = display.getMaxCharHeight();
     int cx = x + 2;
     int cy = y + lineH;
@@ -171,7 +171,7 @@ void drawTetBoxWrap(int x, int y, int w, int h, const char *text) {
     char buf[256];
     strncpy(buf, text, sizeof(buf) - 1);
 
-    char *word = strtok(buf, " ");
+    char* word = strtok(buf, " ");
     while (word) {
         int ww = display.getStrWidth(word);
         int sw = display.getStrWidth(" ");
@@ -245,7 +245,7 @@ void drawList_Store() {
 }
 
 void drawOverview_Store() {
-    auto &app = storeItems_Store[selected_Store];
+    auto& app = storeItems_Store[selected_Store];
 
     display.clearBuffer();
     display.setFontMode(1);
@@ -269,7 +269,7 @@ void drawOverview_Store() {
 }
 
 void drawInstalling_Store() {
-    auto &app = storeItems_Store[selected_Store];
+    auto& app = storeItems_Store[selected_Store];
     display.clearBuffer();
 
     display.setFont(u8g2_font_6x10_tr);
@@ -277,8 +277,7 @@ void drawInstalling_Store() {
 
     String loadingText = "Installing";
     int dots = (millis() / 500) % 4;
-    for (int i = 0; i < dots; i++)
-        loadingText += ".";
+    for (int i = 0; i < dots; i++) loadingText += ".";
 
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(10, 20, loadingText.c_str());
@@ -331,17 +330,16 @@ void drawWiFiError_Store() {
     display.sendBuffer();
 }
 
-// ================= NETWORK =================
-void fetchStore_Store(const char *url) {
+// NETWORK
+void fetchStore_Store(const char* url) {
     if (C3FS_Cache::refineCache("store", sizeof(StoreApp_Cache))) {
         int count = C3FS_Cache::getCacheCount("store", sizeof(StoreApp_Cache));
         storeItems_Store.clear();
         for (int i = 0; i < count; i++) {
             StoreApp_Cache c;
             if (C3FS_Cache::readCacheItem("store", i, &c, sizeof(StoreApp_Cache))) {
-                storeItems_Store.push_back({String(c.name), String(c.url),
-                                            String(c.file), String(c.desc),
-                                            String(c.license), String(c.author)});
+                storeItems_Store.push_back({String(c.name), String(c.url), String(c.file),
+                                            String(c.desc), String(c.license), String(c.author)});
             }
         }
         needRedraw_Store = true;
@@ -359,22 +357,23 @@ void fetchStore_Store(const char *url) {
         std::vector<StoreApp_Cache> cacheItems;
 
         for (JsonObject a : doc["apps"].as<JsonArray>()) {
-            StoreApp_Store app = {a["name"].as<String>(), a["url"].as<String>(),
-                                  a["file"].as<String>(), a["desc"].as<String>(),
+            StoreApp_Store app = {a["name"].as<String>(),    a["url"].as<String>(),
+                                  a["file"].as<String>(),    a["desc"].as<String>(),
                                   a["license"].as<String>(), a["author"].as<String>()};
             storeItems_Store.push_back(app);
 
             StoreApp_Cache c;
             memset(&c, 0, sizeof(c));
-            strncpy(c.name, app.name.c_str(), sizeof(c.name)-1);
-            strncpy(c.url, app.url.c_str(), sizeof(c.url)-1);
-            strncpy(c.file, app.file.c_str(), sizeof(c.file)-1);
-            strncpy(c.desc, app.desc.c_str(), sizeof(c.desc)-1);
-            strncpy(c.license, app.license.c_str(), sizeof(c.license)-1);
-            strncpy(c.author, app.author.c_str(), sizeof(c.author)-1);
+            strncpy(c.name, app.name.c_str(), sizeof(c.name) - 1);
+            strncpy(c.url, app.url.c_str(), sizeof(c.url) - 1);
+            strncpy(c.file, app.file.c_str(), sizeof(c.file) - 1);
+            strncpy(c.desc, app.desc.c_str(), sizeof(c.desc) - 1);
+            strncpy(c.license, app.license.c_str(), sizeof(c.license) - 1);
+            strncpy(c.author, app.author.c_str(), sizeof(c.author) - 1);
             cacheItems.push_back(c);
         }
-        C3FS_Cache::saveCache("store", cacheItems.data(), sizeof(StoreApp_Cache), cacheItems.size());
+        C3FS_Cache::saveCache("store", cacheItems.data(), sizeof(StoreApp_Cache),
+                              cacheItems.size());
     }
     http.end();
 }
@@ -396,7 +395,7 @@ bool downloadApp_Store(String url, String file) {
 
     File f = LittleFS.open("/tmp/app.lua.part", "w");
     uint8_t buf[256];
-    WiFiClient *s = http.getStreamPtr();
+    WiFiClient* s = http.getStreamPtr();
 
     int total = http.getSize();
     if (total <= 0) total = 1;
@@ -452,14 +451,14 @@ bool downloadApp_Store(String url, String file) {
     return true;
 }
 
-bool checkLuaSyntax_File(const char *path) {
-    lua_State *L = luaL_newstate();
+bool checkLuaSyntax_File(const char* path) {
+    lua_State* L = luaL_newstate();
 
     File f = LittleFS.open(path, "r");
     if (!f) return false;
 
     size_t len = f.size();
-    char *buf = new char[len + 1];
+    char* buf = new char[len + 1];
 
     f.readBytes(buf, len);
     buf[len] = 0;
@@ -472,7 +471,7 @@ bool checkLuaSyntax_File(const char *path) {
     return ok;
 }
 
-bool hasSensitiveAPI_File(const char *path) {
+bool hasSensitiveAPI_File(const char* path) {
     File f = LittleFS.open(path, "r");
 
     while (f.available()) {
@@ -528,21 +527,21 @@ void runStore() {
 
         if (needRedraw_Store) {
             switch (storeView_Store) {
-            case VIEW_LIST_Store:
-                drawList_Store();
-                break;
-            case VIEW_OVERVIEW_Store:
-                drawOverview_Store();
-                break;
-            case VIEW_INSTALLING_Store:
-                drawInstalling_Store();
-                break;
-            case VIEW_WIFI_ERROR_Store:
-                drawWiFiError_Store();
-                break;
-            case VIEW_WARNING_Store:
-                drawWarning_Store();
-                break;
+                case VIEW_LIST_Store:
+                    drawList_Store();
+                    break;
+                case VIEW_OVERVIEW_Store:
+                    drawOverview_Store();
+                    break;
+                case VIEW_INSTALLING_Store:
+                    drawInstalling_Store();
+                    break;
+                case VIEW_WIFI_ERROR_Store:
+                    drawWiFiError_Store();
+                    break;
+                case VIEW_WARNING_Store:
+                    drawWarning_Store();
+                    break;
             }
             needRedraw_Store = false;
         }
@@ -550,7 +549,7 @@ void runStore() {
         if (storeView_Store == VIEW_INSTALLING_Store && !installing) {
             installing = true;
 
-            auto &app = storeItems_Store[selected_Store];
+            auto& app = storeItems_Store[selected_Store];
             downloadApp_Store(app.url, app.file);
 
             installing = false;

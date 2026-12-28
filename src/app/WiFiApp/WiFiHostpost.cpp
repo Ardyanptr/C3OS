@@ -14,10 +14,9 @@ bool dnsRunning = false;
 #include "component/vkeyboard.h"
 #include "component/website.h"
 
-VirtualKeyboard *vk;
+VirtualKeyboard* vk;
 
-void hs_onOKLongPress() {
-}
+void hs_onOKLongPress() {}
 
 void runHotspot() {
     esp_task_wdt_reset();
@@ -25,7 +24,7 @@ void runHotspot() {
 
     String hs_name = vk->run();
 
-    if(hs_name.length() == 0) {
+    if (hs_name.length() == 0) {
         display.clearBuffer();
         display.setBitmapMode(1);
         display.drawXBM(0, 22, 45, 42, image_WarningDolphin_bits);
@@ -47,9 +46,7 @@ void runHotspot() {
         IPAddress apIP = WiFi.softAPIP();
         dnsRunning = dnsServer.start(DNS_PORT, "*", apIP);
 
-        server.on("/", []() {
-            server.send(200, "text/html", portalHTML);
-        });
+        server.on("/", []() { server.send(200, "text/html", portalHTML); });
 
         server.on("/status", []() {
             server.send(200, "application/json", "{\"device\":\"OK\",\"ap\":\"running\"}");
@@ -74,13 +71,13 @@ void runHotspot() {
         display.drawStr(0, 40, "OK to continue");
         display.sendBuffer();
 
-        while(!btnOK.isLongPressed()) {
+        while (!btnOK.isLongPressed()) {
             btnOK.tick();
             delay(50);
         }
     }
 
-    if(hs_name.length() > 0) {
+    if (hs_name.length() > 0) {
         display.clearBuffer();
         display.setBitmapMode(1);
         display.drawXBM(0, 22, 45, 42, image_WarningDolphin_bits);
@@ -106,7 +103,7 @@ void runHotspot() {
         display.drawStr(0, 40, "OK to continue");
         display.sendBuffer();
 
-        while(!btnOK.isLongPressed()) {
+        while (!btnOK.isLongPressed()) {
             btnOK.tick();
             delay(50);
         }

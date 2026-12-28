@@ -7,8 +7,7 @@ struct UARTLuaReader {
     bool done;
 };
 
-inline void
-swapPush(int slot, String data) {
+inline void swapPush(int slot, String data) {
     if (Settings::instance->get().memFusion == 0) return;
 
     Serial.println("mem:push:" + String(slot) + ":" + data);

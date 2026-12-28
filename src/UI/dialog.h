@@ -9,7 +9,7 @@
 
 // Modal confirmation dialog shared by shutdown, restart and their emergency
 // variants.
-//
+
 // It blocks until the user picks an option and draws its own frames, so the
 // caller does not have to keep redrawing around it. Only the OK button is
 // borrowed through OneButton; ACTION is polled straight from the GPIO so any

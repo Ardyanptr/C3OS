@@ -15,9 +15,7 @@ inline void batteryDead() {
     display.sendBuffer();
     delay(1500);
 
-    btnOK.attachClick([]() {
-        eme_shutdown_run();
-    });
+    btnOK.attachClick([]() { eme_shutdown_run(); });
 
     btnOK.attachDoubleClick([]() {
         display.clearBuffer();

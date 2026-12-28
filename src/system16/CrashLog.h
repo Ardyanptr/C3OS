@@ -26,22 +26,22 @@ struct __attribute__((packed)) CrashEntry {
 
 // Main
 class CrashLogger {
-  public:
+   public:
     static const uint16_t ADDR_MAGIC = 0;
     static const uint16_t ADDR_HEAD = 4;
     static const uint16_t ADDR_ENTRIES = 8;
     static const uint8_t MAX_ENTRIES = 40;
 
-    void begin(AT24C256 &eeprom);
+    void begin(AT24C256& eeprom);
     ResetType checkResetReason();
     void logEvent(ResetType type, uint8_t taskId = 0, uint16_t pc = 0, uint16_t sp = 0);
-    void printLastEntries(U8G2 &display, int count = 3);
+    void printLastEntries(U8G2& display, int count = 3);
     void printToSerial();
     void clear();
     uint8_t getEntryCount();
 
-  private:
-    AT24C256 *eeprom;
+   private:
+    AT24C256* eeprom;
     uint8_t writeIndex = 0;
     bool initialized = false;
 };

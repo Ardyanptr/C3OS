@@ -1,4 +1,5 @@
 #pragma once
+#include "system16/security/tpm/C3TPM.h"
 #include <Arduino.h>
 #include "desktop.h"
 
@@ -6,22 +7,6 @@
 #include "config/var_declare.h"
 #include "crash_handler.h"
 #include "icons/icon.h"
-
-inline bool eepWriteTest() {
-    Wire.beginTransmission(0x50);
-    Wire.write(0x00);
-    Wire.write(0x10);
-    Wire.write(0xAB);
-    return Wire.endTransmission() == 0;
-}
-
-inline bool dumpToEEPROM(AT24C256& e, uint16_t addr, const String& dump) {
-    uint16_t len = dump.length();
-    uint8_t buf[len];
-
-    dump.getBytes(buf, len + 1);
-    return e.writeBlock(addr, buf, len);
-}
 
 inline void C3OSRecovery() {
     size_t currentHeap = ESP.getFreeHeap();
@@ -40,21 +25,10 @@ inline void C3OSRecovery() {
     display.drawStr(5, 21, "Checking EEPROM...");
     display.sendBuffer();
 
-    for (uint8_t addr = 1; addr < 127; addr++) {
-        Wire.beginTransmission(0x50);
-        if (Wire.endTransmission() == 0) {
-            eep.begin();
-            if (eepWriteTest) {
-                display.drawStr(115, 21, "OK");
-                display.sendBuffer();
-            }
-        }
-    }
-
     display.drawStr(5, 29, "Dumping...");
     display.sendBuffer();
     String dump = createDump(pCap, mill, cap, pca);
-    if (dumpToEEPROM(eep, 0, dump)) {
+    if (NVRAM::saveRecovery(dump.c_str(), dump.length())) {
         display.drawStr(115, 29, "OK");
         display.sendBuffer();
     }

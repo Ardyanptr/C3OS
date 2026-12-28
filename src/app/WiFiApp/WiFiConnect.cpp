@@ -23,7 +23,7 @@ String ssid, pass;
 
 bool WiFiConnect_Running = true;
 
-// --- UTILITY UI ---
+// UTILITY UI
 
 void exitWiFiConnect() {
     WiFiConnect_Running = false;
@@ -39,7 +39,7 @@ void showStatus(String title, String msg, bool isError = false) {
     display.setFont(u8g2_font_5x7_tr);
     display.drawStr(15, 42, msg.c_str());
 
-    if (isError) display.drawFrame(0, 0, 128, 64); // Frame tambahan kalau error
+    if (isError) display.drawFrame(0, 0, 128, 64);  // Frame tambahan kalau error
     display.sendBuffer();
 }
 
@@ -47,8 +47,7 @@ void showConnectingUI(String label) {
     static int dotCount = 0;
     dotCount = (dotCount + 1) % 4;
     String dots = label;
-    for (int i = 0; i < dotCount; i++)
-        dots += ".";
+    for (int i = 0; i < dotCount; i++) dots += ".";
 
     display.clearBuffer();
     display.setFont(u8g2_font_7x14_tr);
@@ -57,7 +56,7 @@ void showConnectingUI(String label) {
     display.sendBuffer();
 }
 
-// --- LOGIC FUNCTIONS ---
+// LOGIC FUNCTIONS
 
 void ConnectToWiFi() {
     WiFiManager wm;
@@ -90,7 +89,7 @@ void ConnectToWiFi() {
     startWiFiConnect();
 }
 
-// --- SAVED WIFI MENU ---
+// SAVED WIFI MENU
 
 void drawSavedWiFiUI() {
     display.clearBuffer();
@@ -126,13 +125,13 @@ void onDownClick_Saved_WC() {
 void onOK_Saved_WC() {
     showStatus("CONNECTING", savedSSIDs[wifiMenuIndex]);
 
-    if(savedSSIDs[wifiMenuIndex] == "ALRD-Ardyan") {
-        IPAddress local_IP(192,168,4,2);
-        IPAddress gateway(192,168,4,1);
-        IPAddress subnet(255,255,255,0);
+    if (savedSSIDs[wifiMenuIndex] == "ALRD-Ardyan") {
+        IPAddress local_IP(192, 168, 4, 2);
+        IPAddress gateway(192, 168, 4, 1);
+        IPAddress subnet(255, 255, 255, 0);
         WiFi.config(local_IP, gateway, subnet);
     } else {
-        WiFi.config(IPAddress(0,0,0,0), IPAddress(0,0,0,0), IPAddress(0,0,0,0));
+        WiFi.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
     }
 
     WiFi.begin(savedSSIDs[wifiMenuIndex].c_str(), savedPass[wifiMenuIndex].c_str());
@@ -156,7 +155,7 @@ void onOK_Saved_WC() {
     startWiFiConnect();
 }
 
-// --- MAIN WIFI CONNECT UI ---
+// MAIN WIFI CONNECT UI
 
 void drawWiFiConnectUI() {
     display.clearBuffer();
@@ -223,19 +222,19 @@ void drawDetailedStatus() {
         char buf[64];
         snprintf(buf, sizeof(buf), "SSID: %s", WiFi.SSID().c_str());
         display.drawStr(5, 22, buf);
-        
+
         snprintf(buf, sizeof(buf), "IP: %s", WiFi.localIP().toString().c_str());
         display.drawStr(5, 30, buf);
-        
+
         snprintf(buf, sizeof(buf), "RSSI: %d dBm", WiFi.RSSI());
         display.drawStr(5, 38, buf);
-        
+
         snprintf(buf, sizeof(buf), "DL: %.1f KB/s", g_wifiStats.downloadSpeed);
         display.drawStr(5, 46, buf);
-        
+
         snprintf(buf, sizeof(buf), "UL: %.1f KB/s", g_wifiStats.uploadSpeed);
         display.drawStr(5, 54, buf);
-        
+
         uint32_t total = (g_wifiStats.totalRX + g_wifiStats.totalTX) / 1024;
         snprintf(buf, sizeof(buf), "Used: %u KB", total);
         display.drawStr(5, 62, buf);
@@ -249,7 +248,7 @@ void onOK_WC() {
     if (wifiMenuIndex == 0) {
         ConnectToWiFi();
     } else if (wifiMenuIndex == 1) {
-        wifiMenuIndex = 0; // reset index untuk menu saved
+        wifiMenuIndex = 0;  // reset index untuk menu saved
         detachCallback();
         drawSavedWiFiUI();
         btnUp.attachClick(onUpClick_Saved_WC);
@@ -259,8 +258,8 @@ void onOK_WC() {
         // Simple loop for status screen
         static bool exitStatus;
         exitStatus = false;
-        btnOK.attachClick([](){ exitStatus = true; });
-        
+        btnOK.attachClick([]() { exitStatus = true; });
+
         while (!exitStatus) {
             drawDetailedStatus();
             btnUp.tick();
@@ -270,7 +269,7 @@ void onOK_WC() {
             esp_task_wdt_reset();
             if (WiFiConnect_Running == false) break;
         }
-        
+
         // Restore callbacks
         btnUp.attachClick(onUpClick_WC);
         btnDown.attachClick(onDownClick_WC);
@@ -279,7 +278,7 @@ void onOK_WC() {
     }
 }
 
-// --- EXTERNAL FUNCTION ---
+// EXTERNAL FUNCTION
 
 void startWiFiConnect() {
     WiFiConnect_Running = true;

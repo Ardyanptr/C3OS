@@ -21,7 +21,7 @@ bool C3FS_Cache::saveCache(const char* name, const void* items, size_t itemSize,
     init();
     File f = LittleFS.open(getCachePath(name), "w");
     if (!f) return false;
-    
+
     size_t written = f.write((const uint8_t*)items, itemSize * count);
     f.close();
     return written == (itemSize * count);
@@ -30,12 +30,12 @@ bool C3FS_Cache::saveCache(const char* name, const void* items, size_t itemSize,
 bool C3FS_Cache::readCacheItem(const char* name, int index, void* buffer, size_t itemSize) {
     File f = LittleFS.open(getCachePath(name), "r");
     if (!f) return false;
-    
+
     if (!f.seek(index * itemSize)) {
         f.close();
         return false;
     }
-    
+
     size_t r = f.read((uint8_t*)buffer, itemSize);
     f.close();
     return r == itemSize;
@@ -62,19 +62,19 @@ bool C3FS_Cache::refineCache(const char* name, size_t itemSize) {
     String path = getCachePath(name);
     File f = LittleFS.open(path, "r");
     if (!f) return false;
-    
+
     size_t size = f.size();
     if (size % itemSize != 0) {
         f.close();
-        return false; // Broken structure
+        return false;  // Broken structure
     }
-    
+
     int count = size / itemSize;
     for (int i = 0; i <= 100; i += 20) {
         drawRefiningBar(i);
-        delay(10); // Simulate "refining" process
+        delay(10);  // Simulate "refining" process
     }
-    
+
     f.close();
     return true;
 }
@@ -94,12 +94,12 @@ void C3FS_Cache::clearCache(const char* name) {
     }
 }
 
-void C3FS_Cache::getCacheMetrics(size_t &used, size_t &totalCount) {
+void C3FS_Cache::getCacheMetrics(size_t& used, size_t& totalCount) {
     used = 0;
     totalCount = 0;
     File root = LittleFS.open("/cfg/cache");
     if (!root || !root.isDirectory()) return;
-    
+
     File f = root.openNextFile();
     while (f) {
         used += f.size();

@@ -11,13 +11,9 @@ void echoSniffHandle_UP() {
     cursor_echosniff = (cursor_echosniff - 1 + ssidCount_echosniff) % ssidCount_echosniff;
 }
 
-void echoSniffHandle_DOWN() {
-    cursor_echosniff = (cursor_echosniff + 1) % ssidCount_echosniff;
-}
+void echoSniffHandle_DOWN() { cursor_echosniff = (cursor_echosniff + 1) % ssidCount_echosniff; }
 
-void echoSniffHandle_OK() {
-    ssidSelected_echosniff = true;
-}
+void echoSniffHandle_OK() { ssidSelected_echosniff = true; }
 
 void runEchoSniffer() {
     ssidSelected_echosniff = false;
@@ -31,20 +27,21 @@ void runEchoSniffer() {
     display.setBitmapMode(1);
 
     display.drawLine(0, 12, 126, 12);
-    
+
     display.setFont(u8g2_font_6x10_tr);
     display.drawStr(1, 9, "Echo Beacon");
     display.sendBuffer();
 
     sendCommand("avr32-echo-sniff:startscan");
 
-    while(millis() - scanStart_echosniff < 5000) {
-        if(Serial1.available()) {
+    while (millis() - scanStart_echosniff < 5000) {
+        if (Serial1.available()) {
             String line = Serial1.readStringUntil('\n');
             line.trim();
 
-            if(line.startsWith("SSID:")) {
-                if(ssidCount_echosniff < 32) ssids_echosniff[ssidCount_echosniff++] = line.substring(5);
+            if (line.startsWith("SSID:")) {
+                if (ssidCount_echosniff < 32)
+                    ssids_echosniff[ssidCount_echosniff++] = line.substring(5);
             }
         }
 
@@ -59,10 +56,10 @@ void runEchoSniffer() {
         display.sendBuffer();
     }
 
-    if(ssidCount_echosniff == 0) {
+    if (ssidCount_echosniff == 0) {
         display.clearBuffer();
         display.drawLine(0, 12, 126, 12);
-    
+
         display.setFont(u8g2_font_6x10_tr);
         display.drawStr(1, 9, "Echo Beacon");
         display.drawStr(0, 22, "No SSID Found!");
@@ -76,20 +73,25 @@ void runEchoSniffer() {
     btnDown.attachClick(echoSniffHandle_DOWN);
     btnOK.attachClick(echoSniffHandle_OK);
 
-    while(!ssidSelected_echosniff) {
+    while (!ssidSelected_echosniff) {
         display.clearBuffer();
         display.drawStr(0, 10, "Select SSID:");
 
-        for(int i=0;i<ssidCount_echosniff && i < 5;i++) {
+        for (int i = 0; i < ssidCount_echosniff && i < 5; i++) {
             int idx = (cursor_echosniff + i) % ssidCount_echosniff;
-            if(i == 0) display.drawStr(0, 25 + i * 10, ("> " + ssids_echosniff[idx]).c_str()); else display.drawStr(10, 25 + i * 10, ssids_echosniff[idx].c_str()); 
+            if (i == 0)
+                display.drawStr(0, 25 + i * 10, ("> " + ssids_echosniff[idx]).c_str());
+            else
+                display.drawStr(10, 25 + i * 10, ssids_echosniff[idx].c_str());
         }
 
         display.sendBuffer();
-        
-        btnOK.tick(); btnUp.tick(); btnDown.tick();
+
+        btnOK.tick();
+        btnUp.tick();
+        btnDown.tick();
     }
-    
+
     sendCommand("avr32-echo-sniff:ssid:" + ssids_echosniff[cursor_echosniff]);
 
     display.clearBuffer();
@@ -97,14 +99,14 @@ void runEchoSniffer() {
     display.drawStr(0, 30, ssids_echosniff[cursor_echosniff].c_str());
     display.sendBuffer();
 
-    btnOK.attachLongPressStart([](){
+    btnOK.attachLongPressStart([]() {
         draw_waitESP8266Close();
         force_stop_task();
         delay(100);
         runEchoSniffer();
-    }); 
+    });
 
-    btnOK.attachClick([](){
+    btnOK.attachClick([]() {
         draw_waitESP8266Close();
         force_stop_task();
         delay(100);

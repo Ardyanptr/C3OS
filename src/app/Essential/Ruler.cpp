@@ -15,7 +15,7 @@ uint16_t convert(uint16_t raw, int m) {
     return raw / 1000;            // m
 }
 
-// --- UI ---
+// UI
 void drawRulerScreen(uint16_t dist) {
     display.clearBuffer();
 
@@ -58,18 +58,12 @@ void startRulerApp() {
     freezeValue = false;
     isRunning = true;
 
-    // --- button actions ---
-    btnUp.attachClick([]() {
-        metric = (metric + 1) % 3;
-    });
+    // button actions
+    btnUp.attachClick([]() { metric = (metric + 1) % 3; });
 
-    btnDown.attachClick([]() {
-        metric = (metric - 1 + 3) % 3;
-    });
+    btnDown.attachClick([]() { metric = (metric - 1 + 3) % 3; });
 
-    btnOK.attachClick([]() {
-        freezeValue = !freezeValue;
-    });
+    btnOK.attachClick([]() { freezeValue = !freezeValue; });
 
     btnOK.attachLongPressStart([]() {
         tof.stop();
@@ -79,7 +73,7 @@ void startRulerApp() {
         drawMenu();
     });
 
-    // --- Main Loop (LOCK APP) ---
+    // Main Loop (LOCK APP)
     while (isRunning) {
         appHeartBeat();
 

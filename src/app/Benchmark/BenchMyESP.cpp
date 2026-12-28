@@ -4,14 +4,14 @@
 #include "system16/esp826.h"
 #include "component/rp2040link.h"
 
-// --- C3-TITAN "ULTIMATE" Config ---
-#define MAX_ITER 1024          // Professional depth
-#define BUCKET_SIZE 16         // 16x16 buckets
-#define SSAA 2                 // 2x2 Super-sampling (4x the work per pixel)
-#define ZOOM_LEVEL 1200.0      // Deep dive into complex structure
+// C3-TITAN "ULTIMATE" Config
+#define MAX_ITER 1024      // Professional depth
+#define BUCKET_SIZE 16     // 16x16 buckets
+#define SSAA 2             // 2x2 Super-sampling (4x the work per pixel)
+#define ZOOM_LEVEL 1200.0  // Deep dive into complex structure
 #define CENTER_X -0.743643887037158
 #define CENTER_Y 0.131825904206497
-#define NUM_RENDER_TASKS 4     // Parallel render tasks (time-sliced on single core)
+#define NUM_RENDER_TASKS 4  // Parallel render tasks (time-sliced on single core)
 
 static bool isRunning = false;
 static bool benchMenuActive = false;
@@ -37,7 +37,7 @@ void renderC3Titan() {
     sendCommand("avr32:bench-start");
     RP2040Link::startBenchmark();
     Serial.println("[TITAN] ESP8266 + RP2040 co-processors benchmark started!");
-    
+
     display.clearBuffer();
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(2, 8, "TITAN - C3+ESP8266+RP2040");
@@ -53,7 +53,10 @@ void renderC3Titan() {
     display.sendBuffer();
 
     // Multi-task parallel rendering — 4 tasks, each renders one horizontal strip
-    struct TaskParam { int yStart, yEnd, id; RenderResult* res; };
+    struct TaskParam {
+        int yStart, yEnd, id;
+        RenderResult* res;
+    };
     RenderResult results[NUM_RENDER_TASKS];
     TaskParam params[NUM_RENDER_TASKS];
     int rowsPerTask = (64 - 11) / NUM_RENDER_TASKS;
@@ -106,7 +109,10 @@ void renderC3Titan() {
     while (true) {
         bool allDone = true;
         for (int i = 0; i < NUM_RENDER_TASKS; i++) {
-            if (!results[i].done) { allDone = false; break; }
+            if (!results[i].done) {
+                allDone = false;
+                break;
+            }
         }
         if (allDone) break;
         display.sendBuffer();
@@ -117,7 +123,7 @@ void renderC3Titan() {
     for (int i = 0; i < NUM_RENDER_TASKS; i++) {
         totalIterations += results[i].iters;
     }
-    
+
     uint32_t renderTime = millis() - renderStart;
     Serial.printf("[TITAN] Render Complete in %ums\n", (unsigned int)renderTime);
     Serial.printf("[TITAN] Total C3 Calculations: %llu iterations\n", totalIterations);
@@ -134,42 +140,46 @@ void renderC3Titan() {
             if (rp2040FirstPrint) Serial.println("[TITAN] RP2040 timed out (10s)");
             break;
         }
-        if (rp2040FirstPrint) { Serial.println("[TITAN] Waiting for RP2040..."); rp2040FirstPrint = false; }
+        if (rp2040FirstPrint) {
+            Serial.println("[TITAN] Waiting for RP2040...");
+            rp2040FirstPrint = false;
+        }
         delay(10);
     }
     Serial.printf("[TITAN] RP2040 contributed %u iterations\n", rp2040Iters);
 
     uint64_t combinedIterations = totalIterations + esp8266Iters + rp2040Iters;
     float score = ((float)combinedIterations * 1.5f) / renderTime;
-    Serial.printf("[TITAN] Combined Score: %.2f TITAN-PTS (%llu total iters)\n\n", score, combinedIterations);
+    Serial.printf("[TITAN] Combined Score: %.2f TITAN-PTS (%llu total iters)\n\n", score,
+                  combinedIterations);
 
     display.clearBuffer();
     display.setFont(u8g2_font_6x12_tr);
     display.drawStr(15, 15, "TITAN CORE SCORE");
     display.drawHLine(0, 18, 128);
-    
+
     display.setFont(u8g2_font_logisoso24_tr);
     char scoreStr[16];
     sprintf(scoreStr, "%d", (int)score);
     display.drawStr(20, 50, scoreStr);
-    
+
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(80, 45, "TITAN-PTS");
-    
+
     char timeStr[48];
     sprintf(timeStr, "Time: %dms | T:%llu", (int)renderTime, combinedIterations);
     display.drawStr(5, 62, timeStr);
-    
+
     display.setFont(u8g2_font_4x6_tr);
     char coopStr[48];
     sprintf(coopStr, "C3:%llu E:%llu R:%u", totalIterations, esp8266Iters, rp2040Iters);
     display.drawStr(5, 55, coopStr);
-    
+
     display.sendBuffer();
-    
+
     isRunning = true;
     btnOK.attachClick([]() { isRunning = false; });
-    while(isRunning) {
+    while (isRunning) {
         btnOK.tick();
         esp_task_wdt_reset();
         delay(10);
@@ -181,13 +191,13 @@ void runBenchMyESP() {
     display.setFont(u8g2_font_6x10_tr);
     display.drawStr(10, 15, "C3-TITAN RENDER");
     display.drawHLine(0, 18, 128);
-    
+
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(5, 28, "Tri-Core: C3+ESP8266+RP2040");
     display.drawStr(5, 36, "Complexity: TITAN (SSAA 2x2)");
     display.drawStr(5, 44, "Precision: SW Double-Float");
     display.drawStr(5, 52, "Iteration: 1024-Peak");
-    
+
     display.drawStr(10, 62, "[OK] BENCHMARK [LONG] EXIT");
     display.sendBuffer();
 

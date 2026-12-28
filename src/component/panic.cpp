@@ -19,9 +19,7 @@ static inline uint32_t get_mtval() {
     return v;
 }
 
-void handlePanicExit() {
-    exitPanicSignal = true;
-}
+void handlePanicExit() { exitPanicSignal = true; }
 
 void panic(PanicCode code, const char* msg) {
     if (panicInProgress) esp_restart();

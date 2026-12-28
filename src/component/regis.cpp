@@ -10,16 +10,16 @@ void saveWiFi(const char* ssid, const char* pass) {
     prefs.end();
 }
 
-bool loadWiFi(String &ssid, String &pass) {
+bool loadWiFi(String& ssid, String& pass) {
     prefs.begin("wifi", true);
-    if(!prefs.isKey("ssid") || !prefs.isKey("pass")) {
+    if (!prefs.isKey("ssid") || !prefs.isKey("pass")) {
         prefs.end();
         return false;
     }
 
     ssid = prefs.getString("ssid");
     pass = prefs.getString("pass");
-    
+
     prefs.end();
     return true;
 }
@@ -36,10 +36,10 @@ void saveBLE(bool enabled) {
     prefs.end();
 }
 
-bool loadBLE(bool &enabled) {
+bool loadBLE(bool& enabled) {
     prefs.begin("ble", true);
 
-    if(!prefs.isKey("enabled")) {
+    if (!prefs.isKey("enabled")) {
         prefs.end();
         return false;
     }
@@ -56,10 +56,10 @@ void saveSleep(uint32_t timeout) {
     prefs.end();
 }
 
-bool loadSleep(uint32_t &timeout) {
+bool loadSleep(uint32_t& timeout) {
     prefs.begin("sleep", true);
 
-    if(!prefs.isKey("timeout")) {
+    if (!prefs.isKey("timeout")) {
         prefs.end();
         return false;
     }
@@ -76,10 +76,10 @@ void savePowerMode(uint8_t mode) {
     prefs.end();
 }
 
-bool loadPowerMode(uint8_t &mode) {
+bool loadPowerMode(uint8_t& mode) {
     prefs.begin("power", true);
 
-    if(!prefs.isKey("mode")) {
+    if (!prefs.isKey("mode")) {
         prefs.end();
         return false;
     }
