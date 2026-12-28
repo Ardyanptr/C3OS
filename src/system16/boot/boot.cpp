@@ -35,6 +35,9 @@ constexpr uint8_t BOOT_COLUMNS = 32;
 static char bootLines[BOOT_ROWS][BOOT_COLUMNS + 1];
 static uint32_t bootLineCount = 0;
 static unsigned long lastBootFrame = 0;
+// Extra pause after each OLED transfer. The transfer itself already takes time.
+static constexpr uint8_t NORMAL_LOG_PAUSE_MS = 5;
+static constexpr uint8_t FAST_LOG_PAUSE_MS = 2;
 static uint8_t bootLineInterval = 30;
 
 static void drawBootConsole() {
@@ -303,7 +306,7 @@ void fast_boot() {
     esp_log_level_set("*", ESP_LOG_INFO);
 
     fadeInOLED();
-    beginBootConsole("fast", 12);
+    beginBootConsole("fast", FAST_LOG_PAUSE_MS);
     sb_push("svc: init background manager");
     initBackgroundManager();
 
@@ -427,6 +430,7 @@ void full_boot() {
 
     const bool biosRequested = digitalRead(BUTTON_ACTION) == LOW;
     display.setContrast(255);
+    // Keep the original startup pace until the second ACTION check.
     beginBootConsole("normal", 30);
     if (biosRequested || digitalRead(BUTTON_ACTION) == LOW) {
         sb_push("input: ACTION requests BIOS");
@@ -434,6 +438,7 @@ void full_boot() {
         return;
     }
 
+    bootLineInterval = NORMAL_LOG_PAUSE_MS;
     sb_push("boot: hardware discovery");
     bootNote("i2c: SDA GPIO %d, SCL GPIO %d", SDA_PIN, SCL_PIN);
     sb_push("i2c: probe EEPROM at 0x50");

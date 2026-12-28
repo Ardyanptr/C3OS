@@ -172,7 +172,11 @@ void runApp(int index) {
         return;
     }
     AppDesc& app = appTable[index];
-    if (ESP.getFreeHeap() < app.minHeap) return;
+    if (!ProcessManager::instance().prepareLaunch(index)) {
+        drawMenu();  // Restore the button callbacks detached above.
+        Liveness::Notifications::show("Not enough RAM");
+        return;
+    }
 
     StateManager::saveState(menuIndex, index, true);
     animateLaunch(index);

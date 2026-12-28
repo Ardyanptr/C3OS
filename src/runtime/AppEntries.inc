@@ -8,7 +8,8 @@ void runSettings() {
 void non_set() {}
 
 void runGameClient_SWT() {
-    GameClient* client = new GameClient(BUTTON_UP, BUTTON_DOWN, BUTTON_ACTION, BUTTON_OK);
+    GameClient* client = new (std::nothrow) GameClient(BUTTON_UP, BUTTON_DOWN, BUTTON_ACTION, BUTTON_OK);
+    if (!client) return;
 
     client->begin();
     client->runGame();

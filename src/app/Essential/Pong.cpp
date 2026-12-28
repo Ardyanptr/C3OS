@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "Pong.h"
 
 #include <Arduino.h>
@@ -33,15 +34,21 @@ void runPongGame() {
     smoothPaddle1Y = game.paddleY;
     smoothPaddle2Y = game.aiPaddleY;
 
-    btnOK.attachClick([]() { okPressed = true; });
-    btnAction.attachClick([]() { actionPressed = true; });
+    auto bindButtons = []() {
+        btnOK.attachClick([]() { okPressed = true; });
+        btnAction.attachClick([]() { actionPressed = true; });
+    };
+    bindButtons();
 
     // Check if the game running or not
     if (game.gameRunning == false) game.gameRunning = true;
 
     while (true) {
         esp_task_wdt_reset();
-        appHeartBeat();
+        if (appShouldClose(bindButtons)) {
+            okPressed = actionPressed = false;
+            return;
+        }
 
         unsigned long now = millis();
         if (game.gameRunning && now - game.lastUpdate > 20) {

@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "HeapMonitor.h"
 #include "component/service.h"
 #include <esp_task_wdt.h>
@@ -72,14 +73,20 @@ void runHeapMonitor() {
     memset(memHistory, 0, HISTORY_LEN);
     memset(tempHistory, 0, HISTORY_LEN);
 
-    btnOK.attachClick([]() { exitSysMon = true; });
+    auto bindButtons = []() {
+        btnOK.attachClick([]() { exitSysMon = true; });
+    };
+    bindButtons();
 
     uint32_t lastUpdate = 0;
     uint32_t maxHeap = ESP.getHeapSize();
 
     while (!exitSysMon) {
         esp_task_wdt_reset();
-        appHeartBeat();
+        if (appShouldClose(bindButtons)) {
+            deinitSensors();
+            return;
+        }
         btnOK.tick();
 
         if (millis() - lastUpdate > UPDATE_INTERVAL) {

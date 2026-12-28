@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "FlappyBird.h"
 
 #include <Arduino.h>
@@ -23,14 +24,20 @@ void runFlappyBird() {
         unsigned long lastFrame = 0;
     } game;
 
-    btnUp.attachClick([]() { jumpPressed_FlappyBird = true; });
-
-    btnOK.attachClick([]() { okPressed_FlappyBird = 1; });
-    btnOK.attachLongPressStart([]() { okPressed_FlappyBird = 2; });
+    auto bindButtons = []() {
+        btnUp.attachClick([]() { jumpPressed_FlappyBird = true; });
+        btnOK.attachClick([]() { okPressed_FlappyBird = 1; });
+        btnOK.attachLongPressStart([]() { okPressed_FlappyBird = 2; });
+    };
+    bindButtons();
 
     while (true) {
         esp_task_wdt_reset();
-        appHeartBeat();
+        if (appShouldClose(bindButtons)) {
+            jumpPressed_FlappyBird = false;
+            okPressed_FlappyBird = 0;
+            return;
+        }
 
         btnUp.tick();
         btnOK.tick();

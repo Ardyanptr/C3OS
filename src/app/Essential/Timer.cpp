@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "UI/desktop.h"
 #include "Timer.h"
 
@@ -50,12 +51,18 @@ void runTimerApp() {
     int offsetS = 0;  // Offset vertikal Detik
     uint8_t lastM = 0, lastS = 0;
 
-    btnOK.attachClick([]() { timerOkPressed = true; });
-    btnOK.attachLongPressStart([]() { timerExitPressed = true; });
+    auto bindButtons = []() {
+        btnOK.attachClick([]() { timerOkPressed = true; });
+        btnOK.attachLongPressStart([]() { timerExitPressed = true; });
+    };
+    bindButtons();
 
     while (true) {
         esp_task_wdt_reset();
-        appHeartBeat();
+        if (appShouldClose(bindButtons)) {
+            timerOkPressed = timerExitPressed = false;
+            return;
+        }
         timerTick();
         btnOK.tick();
 

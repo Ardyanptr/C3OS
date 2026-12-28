@@ -113,6 +113,16 @@ void bios_benchmark() {
 
     uint8_t* buf1 = (uint8_t*)malloc(1024);
     uint8_t* buf2 = (uint8_t*)malloc(1024);
+    if (!buf1 || !buf2) {
+        free(buf1);
+        free(buf2);
+        display.clearBuffer();
+        display.drawStr(12, 32, "Not enough RAM");
+        display.sendBuffer();
+        delay(1500);
+        return;
+    }
+    memset(buf1, 0xA5, 1024);
     for (int i = 0; i < 1000; i++) memcpy(buf2, buf1, 1024);
     free(buf1);
     free(buf2);

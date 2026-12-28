@@ -1,5 +1,7 @@
 #include "process_manager.h"
 #include <esp_task_wdt.h>
+#include <new>
+#include <esp_heap_caps.h>
 
 static void appTaskWrapper(void* param) {
     Process* proc = (Process*)param;
@@ -13,42 +15,76 @@ static void appTaskWrapper(void* param) {
     app.entry();
 
     Serial.printf("[PROC] Finished %s (ID: %d)\n", app.name, proc->id);
-    proc->state = PROC_FINISHED;
+    // Exactly one side owns task deletion, even if Force and normal exit race.
+    if (proc->state.exchange(PROC_FINISHED) == PROC_KILLED) {
+        vTaskSuspend(NULL);
+        return;
+    }
     vTaskDelete(NULL);
 }
 
-int ProcessManager::launchApp(int appIndex) {
-    if (appIndex < 0 || appIndex >= APP_COUNT) return -1;
+static constexpr size_t APP_STACK_BYTES = 8192;
 
-    // Check if already running
-    for (auto* proc : processes) {
-        if (proc->appIndex == appIndex && proc->state != PROC_FINISHED &&
-            proc->state != PROC_KILLED) {
-            setForeground(proc->id);
-            return proc->id;
+static bool hasLaunchMemory(const AppDesc& app) {
+    // A stack needs one continuous block. Ten little gaps won't do the job.
+    constexpr uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    return heap_caps_get_free_size(caps) >= app.minHeap &&
+           heap_caps_get_largest_free_block(caps) >= APP_STACK_BYTES;
+}
+
+bool ProcessManager::stopParked(Process* proc) {
+    ProcessState expected = PROC_PARKED;
+    if (proc->id == foregroundId || !proc->state.compare_exchange_strong(expected, PROC_STOPPING))
+        return false;
+
+    xTaskNotifyGive(proc->handle);
+    // Give the app time to release its own resources. Never force a timed-out cleanup.
+    for (int i = 0; i < 20; ++i) {
+        delay(5);
+        if (proc->state == PROC_FINISHED) {
+            delay(1);  // Let the idle task reclaim the stack.
+            return true;
         }
     }
+    return false;
+}
 
-    // Low Memory Killer (LMK)
-    AppDesc& targetApp = appTable[appIndex];
-    while (ESP.getFreeHeap() < targetApp.minHeap && !processes.empty()) {
-        int toKillId = -1;
-        String toKillName = "";
+bool ProcessManager::prepareLaunch(int appIndex) {
+    if (appIndex < 0 || appIndex >= APP_COUNT) return false;
+    update();
+    for (auto* proc : processes) {
+        // Resuming an existing app needs no new stack.
+        if (proc->appIndex == appIndex)
+            return proc->state != PROC_STOPPING && proc->state != PROC_FINISHED;
+    }
+
+    while (!hasLaunchMemory(appTable[appIndex])) {
+        Process* victim = nullptr;
         for (auto* proc : processes) {
-            if (proc->state == PROC_BACKGROUND) {
-                toKillId = proc->id;
-                toKillName = proc->name;
+            if (proc->state == PROC_PARKED && proc->id != foregroundId) {
+                victim = proc;
                 break;
             }
         }
-        if (toKillId == -1) break;  // No background processes left
+        if (!victim) return false;
+        Serial.printf("[LMK] Closing %s (ID: %d)\n", victim->name, victim->id);
+        if (!stopParked(victim)) return false;
+        update();
+    }
+    return true;
+}
 
-        Serial.printf("[LMK] Killing background process %s (ID: %d) to free memory\n",
-                      toKillName.c_str(), toKillId);
-        killProcess(toKillId);
+int ProcessManager::launchApp(int appIndex) {
+    if (!prepareLaunch(appIndex)) return -1;
+    for (auto* proc : processes) {
+        if (proc->appIndex == appIndex) {
+            setForeground(proc->id);
+            return foregroundId == proc->id ? proc->id : -1;
+        }
     }
 
-    Process* proc = new Process();
+    Process* proc = new (std::nothrow) Process();
+    if (!proc) return -1;
     proc->id = nextId++;
     proc->appIndex = appIndex;
     proc->name = appTable[appIndex].name;
@@ -57,32 +93,48 @@ int ProcessManager::launchApp(int appIndex) {
     proc->lastHeartbeat = millis();
     proc->handle = NULL;
 
+    // On the single-core C3, keep readers out while the vector moves its storage.
+    vTaskSuspendAll();
     processes.push_back(proc);
+    xTaskResumeAll();
+    // The new task can run before xTaskCreate returns.
+    const int previousId = foregroundId;
+    foregroundId = proc->id;
 
     BaseType_t res = xTaskCreate(appTaskWrapper, proc->name,
-                                 8192,  // Increased stack for apps
+                                 APP_STACK_BYTES,
                                  (void*)proc, 1, &proc->handle);
 
     if (res != pdPASS) {
+        foregroundId = previousId;
+        vTaskSuspendAll();
         processes.pop_back();
+        xTaskResumeAll();
         delete proc;
         return -1;
     }
 
-    foregroundId = proc->id;
     return proc->id;
 }
 
 void ProcessManager::killProcess(int id) {
     for (auto it = processes.begin(); it != processes.end(); ++it) {
         if ((*it)->id == id) {
-            if ((*it)->handle) {
+            if ((*it)->state == PROC_PARKED) {
+                stopParked(*it);
+                update();
+                return;
+            }
+            if ((*it)->state == PROC_STOPPING) return;
+            if ((*it)->state.exchange(PROC_KILLED) != PROC_FINISHED && (*it)->handle) {
                 vTaskDelete((*it)->handle);
             }
-            (*it)->state = PROC_KILLED;
             if (foregroundId == id) foregroundId = -1;
-            delete *it;
+            Process* removed = *it;
+            vTaskSuspendAll();
             processes.erase(it);
+            xTaskResumeAll();
+            delete removed;
             return;
         }
     }
@@ -92,15 +144,18 @@ void ProcessManager::setForeground(int id) {
     if (id == -1) foregroundId = -1;
     for (auto* proc : processes) {
         if (proc->id == id) {
-            proc->state = PROC_RUNNING;
-            foregroundId = id;
-            if (proc->handle != NULL) {
-                Serial.printf("[PROC] Resuming task %s (ID: %d)\n", proc->name, proc->id);
-                vTaskResume(proc->handle);
+            ProcessState state = proc->state;
+            while (state == PROC_BACKGROUND || state == PROC_PARKED ||
+                   state == PROC_WAITING || state == PROC_RUNNING) {
+                if (proc->state.compare_exchange_weak(state, PROC_RUNNING)) {
+                    foregroundId = id;
+                    if (state == PROC_PARKED || state == PROC_WAITING) xTaskNotifyGive(proc->handle);
+                    break;
+                }
             }
-        } else if (proc->state == PROC_RUNNING) {
-            proc->state = PROC_BACKGROUND;
-            // The task will suspend itself on its next heartbeat
+        } else {
+            ProcessState expected = PROC_RUNNING;
+            proc->state.compare_exchange_strong(expected, PROC_BACKGROUND);
         }
     }
 }
@@ -110,26 +165,37 @@ void ProcessManager::update() {
     for (auto it = processes.begin(); it != processes.end();) {
         if ((*it)->state == PROC_FINISHED || (*it)->state == PROC_KILLED) {
             if (foregroundId == (*it)->id) foregroundId = -1;
-            delete *it;
+            Process* removed = *it;
+            vTaskSuspendAll();
             it = processes.erase(it);
+            xTaskResumeAll();
+            delete removed;
         } else {
             ++it;
         }
     }
 }
 
-static bool isCurrentTaskForeground() {
-    int fgId = ProcessManager::instance().getForegroundId();
-    if (fgId == -1) return true;  // System Home
-
-    TaskHandle_t current = xTaskGetCurrentTaskHandle();
-    auto& procs = ProcessManager::instance().getProcesses();
-    for (auto* p : procs) {
-        if (p->handle == current) {
-            return p->id == fgId;
+Process* ProcessManager::currentProcess() {
+    const TaskHandle_t current = xTaskGetCurrentTaskHandle();
+    Process* result = nullptr;
+    vTaskSuspendAll();
+    for (auto* proc : processes) {
+        if (proc->handle == current) {
+            result = proc;
+            break;
         }
     }
-    return true;  // System services
+    xTaskResumeAll();
+    return result;
+}
+
+static bool isCurrentTaskForeground() {
+    auto& manager = ProcessManager::instance();
+    const int foreground = manager.getForegroundId();
+    if (foreground == -1) return true;
+    Process* current = manager.currentProcess();
+    return !current || current->id == foreground;
 }
 
 void C3OSDisplay::sendBuffer() {

@@ -105,7 +105,7 @@ void showTaskManager() {
                 snprintf(ramBuf, sizeof(ramBuf), "%s",
                          v.retryPending ? "Retry" : status[(int)v.state]);
             } else {
-                const UBaseType_t watermark = uxTaskGetStackHighWaterMark(procs[i]->handle);
+                const UBaseType_t watermark = procs[i]->stackFree.load();
                 snprintf(ramBuf, sizeof(ramBuf), "%u", (unsigned)watermark);
             }
             display.drawStr(121 - display.getStrWidth(ramBuf), y + 8, ramBuf);

@@ -10,30 +10,37 @@ extern "C" void IRAM_ATTR esp_task_wdt_isr_user_handler(void) {
 
 // System helpers
 
-// Called by running apps: refreshes the heartbeat and suspends the task when
-// the ProcessManager reports it is no longer the foreground app.
-void appHeartBeat() {
+// Only apps that can return cleanly from this exact point may opt into LMK.
+static bool checkAppHeartbeat(void (*bindButtons)()) {
     appLastBeat = millis();
+    Process* proc = ProcessManager::instance().currentProcess();
+    if (!proc) return false;
 
-    TaskHandle_t current = xTaskGetCurrentTaskHandle();
-    auto& procs = ProcessManager::instance().getProcesses();
-    for (auto* p : procs) {
-        if (p->handle == current) {
-            int fgId = ProcessManager::instance().getForegroundId();
-            if (p->id != fgId) {
-                Serial.printf("[PROC] Suspending background task %s (ID: %d)\n", p->name, p->id);
-                p->state = PROC_BACKGROUND;
-
-                vTaskSuspend(NULL);
-
-                Serial.printf("[PROC] Resumed task %s (ID: %d)\n", p->name, p->id);
-                esp_task_wdt_reset();
-                appLastBeat = millis();
-            }
-            break;
-        }
+    // Sample our own stack. The task manager might draw after this task has exited.
+    if (appLastBeat - proc->lastHeartbeat >= 1000 || proc->state == PROC_BACKGROUND) {
+        proc->stackFree = uxTaskGetStackHighWaterMark(NULL);
+        proc->lastHeartbeat = appLastBeat;
     }
+
+    ProcessState expected = PROC_BACKGROUND;
+    const ProcessState paused = bindButtons ? PROC_PARKED : PROC_WAITING;
+    if (proc->state.compare_exchange_strong(expected, paused)) {
+        // A notification sent just before we block still wakes us up.
+        do {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        } while (proc->state == paused);
+        if (proc->state == PROC_STOPPING) return true;
+        // The launcher borrowed the buttons while we were away.
+        if (bindButtons) bindButtons();
+        esp_task_wdt_reset();
+    }
+    appLastBeat = millis();
+    return false;
 }
+
+void appHeartBeat() { checkAppHeartbeat(nullptr); }
+
+bool appShouldClose(void (*bindButtons)()) { return checkAppHeartbeat(bindButtons); }
 
 void enable_pm() {
     esp_pm_config_esp32c3_t pm = {

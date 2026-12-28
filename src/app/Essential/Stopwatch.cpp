@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "Stopwatch.h"
 #include "UI/desktop.h"
 #include <esp_task_wdt.h>
@@ -59,15 +60,19 @@ void runStopwatch() {
     startTime = millis();
     elapsedTime = 0;
 
+    auto bindButtons = []() { btnAction.attachClick(handleActionClick_Stopwatch); };
+    bindButtons();
     while (onStopwatchRunning) {
         esp_task_wdt_reset();
-        appHeartBeat();
+        if (appShouldClose(bindButtons)) {
+            onStopwatchRunning = false;
+            return;
+        }
 
         switch (stState) {
             case IDLE:
                 drawStopwatch(0);
                 btnOK.attachClick(handleOKClick_Stopwatch);
-                btnAction.attachClick(handleActionClick_Stopwatch);
                 break;
             case RUNNING:
                 elapsedTime = millis() - startTime;
