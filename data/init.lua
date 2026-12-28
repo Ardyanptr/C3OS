@@ -43,7 +43,6 @@ local warnings, lastWarning = 0, ""
 local function render(done, title, detail)
     c3_cls()
     c3_set_font(1)
-    c3_print("C3OS " .. _OS_VERSION, 2, 8)
     c3_print(string.format("%d/%d  %3d%%", done, #steps, done * 100 // #steps), 80, 8)
     c3_draw_line(2, 12, 125, 12)
     c3_set_font(2)
@@ -52,8 +51,6 @@ local function render(done, title, detail)
     c3_print(detail, 2, 36)
     c3_draw_frame(2, 41, 124, 7)
     if done > 0 then c3_draw_box(4, 43, done * 120 // #steps, 3) end
-    c3_print(string.format("Free %d KB", c3_get_heap_kb()), 2, 60)
-    c3_print("Warn " .. warnings, 95, 60)
     c3_update()
 end
 
