@@ -235,10 +235,20 @@ bool write(uint32_t at, const void* src, size_t n) {
     return src && transfer(EC::Put, at, (const uint8_t*)src, nullptr, n);
 }
 void prismCount(uint8_t n) { running.store(n); }
+// Local boot trace. The Pico history partition is private to the controller.
+static StageRecord stages[16];
+static unsigned stageCount;
+bool recentStage(unsigned age, StageRecord& out) {
+    Bus bus(50);
+    if (!bus.acquired || age >= 16 || age >= stageCount) return false;
+    out = stages[(stageCount-1-age)%16];
+    return true;
+}
 void stage(EC::Stage value) {
     Serial.printf("[C3EC %lu] Stage=%s\n", (unsigned long)millis(), EC::label(value));
     Bus bus(50);
     if (!bus.acquired) return;
+    stages[stageCount++%16] = {uint32_t(millis()),value};
     report.stage = value;
     if (value == EC::Stage::TPM) report.tpm = (uint8_t)C3TPM::state();
     publish();

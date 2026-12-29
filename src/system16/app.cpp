@@ -34,6 +34,7 @@ extern void startRadarApp();
 extern void runPrismLauncher();
 extern void runCrashManager();
 extern void runC3VM();
+extern void runMind();
 extern void runKeyboardEmu();
 
 extern void non_set();
@@ -73,7 +74,8 @@ extern void non_set();
     X(startRadarApp)       \
     X(runPrismLauncher)    \
     X(runCrashManager)     \
-    X(runC3VM)
+    X(runC3VM)             \
+    X(runMind)
 
 #define X(name) {#name, name, 0, 20 * 1024, true},
 AppDesc appTable[] = {APP_LIST};

@@ -65,7 +65,7 @@ void SecurityKernel::begin() {
 }
 
 bool SecurityKernel::mountFS() {
-    if (!LittleFS.begin(true)) {
+    if (!LittleFS.begin(false)) {
         return false;
     }
     return true;
@@ -238,22 +238,8 @@ bool SecurityKernel::attemptRecovery(CorruptionType type) {
 bool SecurityKernel::recoverFilesystem() {
     Serial.println("[SecurityKernel] Attempting filesystem recovery...");
 
-    // Try to repair by formatting
-    if (!LittleFS.begin(false)) {
-        Serial.println("[SecurityKernel] Filesystem mount failed, formatting...");
-        LittleFS.format();
-
-        // Remount
-        if (LittleFS.begin(true)) {
-            // Recreate essential directories
-            LittleFS.mkdir("/cfg");
-            LittleFS.mkdir(BACKUP_DIR);
-            return true;
-        }
-        return false;
-    }
-
-    return true;
+    // A failed mount is not consent to erase recovery data.
+    return mountFS();
 }
 
 bool SecurityKernel::recoverSettings() {

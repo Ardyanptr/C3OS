@@ -217,7 +217,7 @@ inline void showLockscreen(bool isWake) {
     }
 
     if (pin != 1 && pin != 2 && pin != 3 && pin != 4) {
-        LittleFS.begin(true);
+        LittleFS.begin(false);
         display.clearBuffer();
         display.setBitmapMode(1);
         display.drawRFrame(20, 13, 89, 38, 3);

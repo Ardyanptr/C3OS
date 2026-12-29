@@ -1,3 +1,3 @@
 #pragma once
-
-void runC3DOS();
+enum class ConsoleExit { Menu, Normal, Safe };
+ConsoleExit runC3DOS();

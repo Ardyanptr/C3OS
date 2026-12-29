@@ -8,6 +8,7 @@
 
 #define ESP8266_RST 10
 
+extern void receiveMind(const char* line);
 TaskHandle_t esp8266TaskHandle = NULL;
 
 void wakeESP8266() {
@@ -31,7 +32,8 @@ void esp8266CommunicationTask(void* param) {
             if (c == '\n') {
                 buffer[index] = '\0';
 
-                if (strcmp(buffer, "AVR8266:HEARTBEAT!") != 0) {
+                if (!strncmp(buffer, "MIND1:", 6)) receiveMind(buffer+6);
+                else if (strcmp(buffer, "AVR8266:HEARTBEAT!") != 0) {
                     Serial.print("<< FROM ESP8266: ");
                     Serial.println(buffer);
                 }

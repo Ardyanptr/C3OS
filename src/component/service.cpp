@@ -1,6 +1,7 @@
 #include "service.h"
 
 #include <string.h>
+#include <atomic>
 
 #include "panic.h"
 
@@ -10,7 +11,7 @@ struct Service {
     TaskHandle_t handle;
     uint16_t stack;
     ServicePriority priority;
-    bool stopRequest;
+    std::atomic<bool> stopRequest;
     uint32_t lastHeartbeat;
     SemaphoreHandle_t lock;  // Untuk thread safety
 };
@@ -29,7 +30,23 @@ void registerService(const char* name, ServiceFunc fn, uint16_t stack, ServicePr
     services[count].stopRequest = false;
     services[count].lastHeartbeat = millis();
     services[count].lock = xSemaphoreCreateMutex();  // Init lock
-    count++;
+    if (services[count].lock) count++;
+}
+
+bool releasePrebootService(const char* name, ServiceFunc fn) {
+    if (count != 1) return false;
+    Service& s = services[0];
+    if (s.func != fn || strcmp(s.name, name) || s.priority != ServicePriority::PRIO_NORMAL ||
+        xSemaphoreTake(s.lock, pdMS_TO_TICKS(20)) != pdTRUE) return false;
+    bool stopped = s.handle == nullptr;
+    xSemaphoreGive(s.lock);
+    if (!stopped) return false;
+    // Before desktop boot the console is the sole registry owner. The worker
+    // drops this lock after clearing its handle and never touches the slot again.
+    count = 0;
+    vSemaphoreDelete(s.lock);
+    s.lock = nullptr;
+    return true;
 }
 
 // Service Wrapper dengan proteksi lebih ketat

@@ -102,38 +102,53 @@ static void startTaskWatchdog() {
 }
 
 static void runBootMenu() {
-    if (LittleFS.begin(false) && LittleFS.exists("/cfg/force_bootloader")) {
-        // Delete the file before restarting. Forget that and you get the same damn menu forever.
-        LittleFS.remove("/cfg/force_bootloader");
-        BootloaderUI bl(&display, &btnUp, &btnDown, &btnOK);
-        bl.showMenu(3600);
-        esp_restart();
-    }
-
-    BootloaderUI bootloader(&display, &btnUp, &btnDown, &btnOK);
-    BootMode selectedMode = bootloader.showMenu(1);
-
-    switch (selectedMode) {
-        case BL_BOOT_NORMAL:
-            boot();
-            C3EC::stage(EC::Stage::Desktop);
-            Liveness::Notifications::show("C3OS Ready");
-            break;
-
-        case BL_BOOT_RECOVERY:
-            C3EC::stage(EC::Stage::Recovery);
-            SystemRescue::run(&display, &btnUp, &btnDown, &btnOK);
-            esp_restart();
-            break;
-
-        case BL_BOOT_DFU:
-            break;
-
-        case BL_BOOT_RCPM:
+    const char* flag = "/cfg/force_bootloader";
+    bool manual = LittleFS.begin(false) && LittleFS.exists(flag);
+    if (manual && !LittleFS.remove(flag)) Serial.println("[Boot] Cannot clear menu flag");
+    BootloaderUI menu(&display);
+    for (;;) {
+        C3EC::stage(EC::Stage::BootMenu);
+        BootMode target = menu.showMenu(manual ? 0 : 5);
+        if (target == BL_BOOT_RCPM) {
             C3EC::stage(EC::Stage::Console);
-            runC3DOS();
-            C3EC::stage(EC::Stage::Desktop);
-            break;
+            ConsoleExit next = runC3DOS();
+            manual = true;
+            if (next == ConsoleExit::Menu) continue;
+            boot_mode = next == ConsoleExit::Safe ? BOOT_SAFE : BOOT_NORMAL;
+            target = BL_BOOT_NORMAL;
+        }
+        manual = true;
+        Serial.printf("[Boot] Target %d\n", int(target));
+        switch (target) {
+            case BL_BOOT_NORMAL:
+                boot();
+                C3EC::stage(EC::Stage::Desktop);
+                Liveness::Notifications::show("C3OS Ready");
+                return;
+            case BL_BOOT_RECOVERY:
+                C3EC::stage(EC::Stage::Recovery);
+                SystemRescue::run(&display, &btnUp, &btnDown, &btnOK);
+                esp_restart();
+                break;
+            case BL_BOOT_DFU: {
+                const bool sent = RP2040Link::sendCommand(RP2040::System::DFU);
+                display.clearBuffer();
+                display.setFont(u8g2_font_5x7_tr);
+                display.drawStr(2, 15, "RP2040 DFU");
+                display.drawStr(2, 30, sent ? "Check RPI-RP2 drive" : "Pico did not respond");
+                display.drawStr(2, 43, sent ? "Copy firmware.uf2" : "Check I2C connection");
+                display.drawStr(2, 60, "ACTION: Boot menu");
+                display.sendBuffer();
+                while (digitalRead(BUTTON_ACTION)) {
+                    esp_task_wdt_reset();
+                    delay(10);
+                }
+                while (!digitalRead(BUTTON_ACTION)) { esp_task_wdt_reset(); delay(10); }
+                break;
+            }
+            default:
+                break;
+        }
     }
 }
 
@@ -156,17 +171,15 @@ void setup() {
     handle_crash_recovery(reason);
     C3EC::stage(EC::Stage::Security);
     SecurityKernel::begin();
-    C3EC::stage(EC::Stage::BootMenu);
-
     runBootMenu();
 }
 
 static void refreshMenuIfNeeded(unsigned long now) {
-    // Button presses redraw immediately. This timer handles background updates.
+    // Button presses redraw immediately. This timer handles background updates
     constexpr unsigned long idleFrameMs = 80;
     static unsigned long lastMenuFrame = 0;
-    // Why the fuck are there two speeds? Smooth motion needs more frames.
-    // When the menu sits still, we can wait 80 ms between redraws.
+    // Why the fuck are there two speeds? Smooth motion needs more frames btw
+    // When the menu sits still, we can wait 80 ms between redraws
     const bool animating = isScrolling || menuFocusAnimating;
     const unsigned long frameInterval = animating ? DesktopUI::animationFrameInterval : idleFrameMs;
     // An open app owns the screen. Drawing the menu now would paint over it.

@@ -9,10 +9,11 @@ void WiFiMonitorService(void* param) {
 
     // Wait for WiFi to be initialized
     while (WiFi.status() == WL_NO_SHIELD) {
+        if (serviceStopRequested("WiFiMonitor")) return;
         vTaskDelay(100 / portTICK_PERIOD_MS);
     }
 
-    while (true) {
+    while (!serviceStopRequested("WiFiMonitor")) {
         bool connected = (WiFi.status() == WL_CONNECTED);
 
         if (connected && !lastConnected) {

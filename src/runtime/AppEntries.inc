@@ -12,7 +12,6 @@ void runGameClient_SWT() {
     if (!client) return;
 
     client->begin();
-    client->runGame();
 
     delete client;
 }

@@ -194,7 +194,7 @@ void runApp(int index) {
     currentApp = index;
 
     while (ProcessManager::instance().getForegroundId() == pid) {
-        if (digitalRead(BUTTON_ACTION) == LOW) {
+        if (app.entry != runGameClient_SWT && digitalRead(BUTTON_ACTION) == LOW) {
             unsigned long start = millis();
             while (digitalRead(BUTTON_ACTION) == LOW) {
                 if (millis() - start > 1000) {

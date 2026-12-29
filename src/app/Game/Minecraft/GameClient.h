@@ -40,7 +40,7 @@ class GameClient {
     void begin();
     void runGame();
     void loadSettings();
-    void startMultiplayerSearch();
+    bool startMultiplayerSearch();
     void runMultiplayerGame(IPAddress serverIP);
 
    private:
@@ -111,9 +111,16 @@ class GameClient {
 
     void updateDayNight();
     void handleInput(float dt);
+    bool pollControls(bool playing);
+    bool confirmQuit();
+    void waitRelease();
+    bool left = false, right = false, jump = false, attack = false, mine = false;
+    bool facingRight = true, actionDown = false, attackSent = false, okDown = false;
+    unsigned long actionStart = 0, okStart = 0;
+    bool jumpSent = false;
     void handleInteract();  // open chest / crafting near player
     void applyDamage(int dmg);
-    void checkPlayerDeath();
+    bool checkPlayerDeath();
 
     void spawnInitialMobs();
     void giveStarterItems();

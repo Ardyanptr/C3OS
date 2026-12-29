@@ -1,6 +1,6 @@
 #include "C3FS.h"
 
-bool C3FS::begin() { LittleFS.begin(true); }
+bool C3FS::begin() { return LittleFS.begin(false); }
 
 bool C3FS::readFile(const char* path, char* buffer, size_t bufferSize) {
     File file = LittleFS.open(path, "r");

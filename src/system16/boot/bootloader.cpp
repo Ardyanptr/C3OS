@@ -1,115 +1,86 @@
 #include "bootloader.h"
-#include <Arduino.h>
+#include "config/config.h"
 #include <esp_task_wdt.h>
 
-// Static instance for callback access
-BootloaderUI* BootloaderUI::instance = nullptr;
+namespace {
+enum Key { None, Up, Down, Action, Ok, Multiple };
 
-BootloaderUI::BootloaderUI(U8G2* disp, OneButton* up, OneButton* down, OneButton* ok)
-    : display(disp),
-      btnUp(up),
-      btnDown(down),
-      btnOK(ok),
-      selectedIndex(0),
-      startTime(0),
-      menuActive(true) {
-    instance = this;
+Key readKey() {
+    const bool up = !digitalRead(BUTTON_UP), down = !digitalRead(BUTTON_DOWN);
+    const bool action = !digitalRead(BUTTON_ACTION), ok = !digitalRead(BUTTON_OK);
+    if (up + down + action + ok > 1) return Multiple;
+    return up ? Up : down ? Down : action ? Action : ok ? Ok : None;
+}
 }
 
 BootMode BootloaderUI::showMenu(uint16_t autoBootSeconds) {
-    startTime = millis();
-    menuActive = true;
-    int shownIndex = -1;
-    unsigned long shownSeconds = 0;
+    for (int pin : {BUTTON_UP, BUTTON_DOWN, BUTTON_ACTION, BUTTON_OK}) pinMode(pin, INPUT_PULLUP);
+    int selected = BL_BOOT_NORMAL;
+    bool automatic = autoBootSeconds != 0;
+    bool armed = true, confirmed = false;
+    Key sample = None;
+    unsigned long start = millis(), changed = start;
+    int lastIndex = -1;
+    unsigned lastSeconds = 0;
 
-    // Attach callbacks
-    btnUp->attachClick(onUpClick);
-    btnDown->attachClick(onDownClick);
-    btnOK->attachClick(onOkClick);
-
-    // Main menu loop
-    while (menuActive) {
+    for (;;) {
         esp_task_wdt_reset();
-        btnUp->tick();
-        btnDown->tick();
-        btnOK->tick();
-
-        const unsigned long elapsedSeconds = (millis() - startTime) / 1000;
-        if (elapsedSeconds >= autoBootSeconds) {
-            menuActive = false;
-        } else {
-            const unsigned long remaining = autoBootSeconds - elapsedSeconds;
-            if (shownIndex != selectedIndex || shownSeconds != remaining) {
-                updateUI(remaining);
-                shownIndex = selectedIndex;
-                shownSeconds = remaining;
+        const unsigned long now = millis();
+        const Key key = readKey();
+        // Stop the timer on the first edge, even during debounce near the deadline.
+        if (key != None) automatic = false;
+        if (key != sample) {
+            sample = key;
+            changed = now;
+        }
+        if (now - changed >= 25) {
+            if (sample == None) {
+                // Consume OK release before handing the buttons to the next screen.
+                if (confirmed) return static_cast<BootMode>(selected);
+                armed = true;
+            } else if (armed) {
+                armed = false;
+                if (sample == Up) selected = (selected + BL_BOOT_COUNT - 1) % BL_BOOT_COUNT;
+                if (sample == Down) selected = (selected + 1) % BL_BOOT_COUNT;
+                if (sample == Action) selected = BL_BOOT_RCPM;
+                if (sample == Ok) confirmed = true;
             }
         }
-        yield();
+        const unsigned long elapsed = (now - start) / 1000;
+        if (automatic && elapsed >= autoBootSeconds) return BL_BOOT_NORMAL;
+        const unsigned remaining = automatic ? autoBootSeconds - elapsed : 0;
+        if (lastIndex != selected || lastSeconds != remaining) {
+            updateUI(selected, remaining);
+            lastIndex = selected;
+            lastSeconds = remaining;
+        }
+        delay(5);
     }
-
-    return bootModeFromIndex(selectedIndex);
 }
 
-void BootloaderUI::updateUI(unsigned long remaining) {
-    const char* const entries[] = {"C3OS (Stable 1.0)", "C3OS Recovery", "DFU Mode", "RCPM"};
+void BootloaderUI::updateUI(int selected, unsigned seconds) {
+    static const char* const entries[] = {"C3OS", "Recovery", "RP2040 DFU", "RCPM / C3-DOS"};
+    static_assert(sizeof(entries) / sizeof(entries[0]) == BL_BOOT_COUNT, "Missing boot target");
+    display->setMaxClipWindow();
     display->clearBuffer();
     display->setDrawColor(1);
     display->setFontMode(1);
-    display->setFont(u8g2_font_4x6_tr);
-    display->drawStr(0, 6, "C3OS boot>");
+    display->setFont(u8g2_font_5x7_tr);
+    display->drawStr(2, 7, "BOOT TARGET");
+    char status[16];
+    if (seconds) snprintf(status, sizeof(status), "C3OS %us", seconds);
+    else strcpy(status, "Manual");
+    display->drawStr(80, 7, status);
+    display->drawHLine(0, 9, 128);
     for (int i = 0; i < BL_BOOT_COUNT; ++i) {
-        const int y = 14 + i * 8;
-        if (i == selectedIndex) display->drawStr(0, y, ">");
-        display->drawStr(8, y, entries[i]);
+        int y = 11 + 11 * i;
+        if (i == selected) display->drawRBox(1, y, 126, 10, 2);
+        display->setDrawColor(i == selected ? 0 : 1);
+        if (i == selected) display->drawStr(5, y+8, ">");
+        display->drawStr(15, y+8, entries[i]);
+        display->setDrawColor(1);
     }
-    char countdown[32];
-    snprintf(countdown, sizeof(countdown), "autoboot in %lu s", remaining);
-    display->drawStr(0, 54, countdown);
-    display->drawStr(0, 63, "UP/DOWN: select  OK: boot");
+    display->drawStr(2, 63, "OK:Boot  ACTION:RCPM");
     display->setFontMode(0);
     display->sendBuffer();
-}
-
-void BootloaderUI::handleUp() {
-    selectedIndex--;
-    if (selectedIndex < 0) selectedIndex = BL_BOOT_COUNT - 1;
-    startTime = millis();  // Reset timeout on activity
-}
-
-void BootloaderUI::handleDown() {
-    selectedIndex++;
-    if (selectedIndex >= BL_BOOT_COUNT) selectedIndex = 0;
-    startTime = millis();  // Reset timeout on activity
-}
-
-void BootloaderUI::handleOk() { menuActive = false; }
-
-void BootloaderUI::onUpClick() {
-    if (instance) instance->handleUp();
-}
-
-void BootloaderUI::onDownClick() {
-    if (instance) instance->handleDown();
-}
-
-void BootloaderUI::onOkClick() {
-    if (instance) instance->handleOk();
-}
-
-void BootloaderUI::setSelection(BootMode mode) { selectedIndex = (int)mode; }
-
-BootMode BootloaderUI::bootModeFromIndex(int idx) {
-    switch (idx) {
-        case 0:
-            return BL_BOOT_NORMAL;
-        case 1:
-            return BL_BOOT_RECOVERY;
-        case 2:
-            return BL_BOOT_DFU;
-        case 3:
-            return BL_BOOT_RCPM;
-        default:
-            return BL_BOOT_NORMAL;
-    }
 }

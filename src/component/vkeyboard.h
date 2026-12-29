@@ -9,7 +9,7 @@
 class VirtualKeyboard {
    public:
     VirtualKeyboard(U8G2* display, OneButton* up, OneButton* down, OneButton* ok);
-    String run();
+    String run(void (*heartbeat)() = nullptr);
 
    private:
     U8G2* u8g2;

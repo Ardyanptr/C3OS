@@ -58,8 +58,8 @@ const char* menuItems[] = {
     "Keyboard Cat",  "WiFi Storm",      "Echo Sniffer",   "IR Blaster",    "Flappy Bird",
     "Factory Reset", "Check Integrity", "Online Story",   "Heap Monitor",  "Stopwatch",
     "BenchMyESP",    "Minecraft",       "Stardew Valley", "Keyboard Emu",  "C3 Burner",
-    "WiFi Telnet",   "Doom Legacy",         "File Manager",   "Store Manager", "Timer",
-    "Update",        "Radar Maker",     "Prism Engine",   "Crash Manager", "C3VM Lite"};
+    "WiFi Telnet",   "Doom Legacy",     "File Manager",   "Store Manager", "Timer",
+    "Update",        "Radar Maker",     "Prism Engine",   "Crash Manager", "C3VM Lite", "C3 Mind"};
 
 constexpr int builtinCount = sizeof(menuItems) / sizeof(menuItems[0]);
 static Prism::Link shortcutLinks[Prism::MaxSlots];
@@ -96,7 +96,7 @@ static constexpr Icon menuIcons[] = {
     Icon::Network, Icon::Tool,     Icon::Game,     Icon::Settings, Icon::Tool,    Icon::Text,
     Icon::Chart,   Icon::Clock,    Icon::Chart,    Icon::Game,     Icon::Game,    Icon::Terminal,
     Icon::Chart,   Icon::Terminal, Icon::Game,     Icon::Folder,   Icon::Folder,  Icon::Clock,
-    Icon::Tool,    Icon::Chart,    Icon::Grid,     Icon::Text,     Icon::Terminal};
+    Icon::Tool,    Icon::Chart,    Icon::Grid,     Icon::Text,     Icon::Terminal, Icon::Text};
 static_assert(sizeof(menuIcons) / sizeof(menuIcons[0]) == builtinCount,
               "Each launcher entry needs an icon");
 

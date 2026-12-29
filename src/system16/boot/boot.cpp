@@ -332,7 +332,7 @@ void fast_boot() {
     }
 
     sb_push("vfs: mount LittleFS");
-    bool fsOk = LittleFS.begin(true);
+    bool fsOk = LittleFS.begin(false);
     sb_push(fsOk ? "vfs: LittleFS mounted" : "vfs: LittleFS mount failed");
     if (fsOk) {
         bootNote("vfs: %u/%u KiB used", (unsigned)(LittleFS.usedBytes() / 1024),
@@ -461,7 +461,7 @@ void full_boot() {
     bootNote("input: UP=%d DOWN=%d", BUTTON_UP, BUTTON_DOWN);
     bootNote("input: OK=%d ACTION=%d", BUTTON_OK, BUTTON_ACTION);
     sb_push("Mounting LittleFS...");
-    if (LittleFS.begin(true)) {
+    if (LittleFS.begin(false)) {
         sb_push("vfs: mounted LittleFS on /");
         bootNote("vfs: total %u KiB", (unsigned)(LittleFS.totalBytes() / 1024));
         bootNote("vfs: used %u KiB", (unsigned)(LittleFS.usedBytes() / 1024));
@@ -619,7 +619,7 @@ void safe_boot() {
     // ── LittleFS
     {
         SB_BEGIN("LittleFS");
-        bool ok = LittleFS.begin(true);
+        bool ok = LittleFS.begin(false);
         SB_END(ok ? "OK" : "FAIL");
         if (ok) {
             SB_NOTE("Total=%zuKB Used=%zuKB", LittleFS.totalBytes() / 1024,
@@ -736,7 +736,7 @@ void safe_boot() {
 
 void boot() {
     C3EC::stage(EC::Stage::Filesystem);
-    if (LittleFS.begin(true)) {
+    if (LittleFS.begin(false)) {
         isFastBoot = Settings::instance->get().fastboot;
     }
 

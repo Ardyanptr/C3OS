@@ -18,6 +18,8 @@ struct ServiceInfo {
 };
 
 int getServiceCount();
+// Only the sole, stopped, noncritical preboot entry may be released.
+bool releasePrebootService(const char* name, ServiceFunc fn);
 ServiceInfo getServiceInfo(int index);
 bool serviceStopRequested(const char* name);
 

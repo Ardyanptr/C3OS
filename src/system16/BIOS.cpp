@@ -147,7 +147,7 @@ void bios_fs_check() {
     display.drawStr(30, 10, "FS CHECK");
     display.sendBuffer();
 
-    if (!LittleFS.begin(true)) {
+    if (!LittleFS.begin(false)) {
         display.setCursor(25, 40);
         display.print("MOUNT FAIL");
         display.sendBuffer();

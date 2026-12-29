@@ -24,7 +24,7 @@ VirtualKeyboard::VirtualKeyboard(U8G2* display, OneButton* up, OneButton* down, 
 
 // run() — blocking call, returns typed string
 
-String VirtualKeyboard::run() {
+String VirtualKeyboard::run(void (*heartbeat)()) {
     done = false;
     input = "";
     col = 0;
@@ -39,6 +39,7 @@ String VirtualKeyboard::run() {
     downLongActive = false;
 
     while (!done) {
+        if (heartbeat) heartbeat();
         btnUp->tick();
         btnDown->tick();
         btnOk->tick();

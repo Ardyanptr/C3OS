@@ -1,5 +1,7 @@
 # C3OS - Embedded Operating System
 
+[Recovery Command Prompt Mode (RCPM) guide and command reference](docs/RCPM.md)
+
 ![Platform](https://img.shields.io/badge/Platform-ESP32--C3%20%7C%20ESP8266-blue)
 ![Language](https://img.shields.io/badge/Language-C%2B%2B%20%2F%20C-00599C)
 ![Framework](https://img.shields.io/badge/Framework-Arduino-00979D)

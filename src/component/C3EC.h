@@ -5,6 +5,8 @@
 namespace C3EC {
 void begin();
 void stage(EC::Stage value);
+struct StageRecord { uint32_t ms; EC::Stage stage; };
+bool recentStage(unsigned age, StageRecord& out);
 void sleep(bool deep);
 void wake();
 void prismCount(uint8_t n);

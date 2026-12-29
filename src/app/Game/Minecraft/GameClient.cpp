@@ -1,3 +1,4 @@
+#include "component/process_manager.h"
 #include "GameClient.h"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -239,7 +240,7 @@ void GameClient::drawAttackSwing() {
     // Draw a swing arc in front of player
     int px = (int)((playerX - camX) * 8) + 4;
     int py = (int)((playerY - camY) * 8) + 4;
-    int dir = (digitalRead(pinR) == LOW) ? 1 : -1;
+    int dir = facingRight ? 1 : -1;
     display.drawLine(px, py, px + dir * 8, py - 4);
     display.drawLine(px, py, px + dir * 6, py + 4);
 }
@@ -272,11 +273,99 @@ void GameClient::drawDayCounter() {
 
 // Input
 
+void GameClient::waitRelease() {
+    do {
+        esp_task_wdt_reset();
+        delay(20);
+    } while (!digitalRead(pinL) || !digitalRead(pinR) || !digitalRead(pinA) || !digitalRead(pinOK));
+    actionDown = okDown = false;
+}
+
+bool GameClient::confirmQuit() {
+    bool quit = false;
+    bool ready = false;
+    for (;;) {
+        display.clearBuffer();
+        display.setDrawColor(1);
+        display.drawRFrame(5, 4, 118, 56, 5);
+        display.setFont(u8g2_font_6x10_tr);
+        display.drawStr(34, 20, "Quit game?");
+        display.drawRBox(quit ? 81 : 13, 26, quit ? 36 : 60, 15, 3);
+        display.setDrawColor(quit ? 1 : 0);
+        display.drawStr(19, 37, "Continue");
+        display.setDrawColor(quit ? 0 : 1);
+        display.drawStr(87, 37, "Quit");
+        display.setDrawColor(1);
+        display.drawStr(16, 53, "OK:Yes  A:Cancel");
+        display.sendBuffer();
+        if (!ready) {
+            waitRelease();
+            ready = true;
+        }
+        if (!digitalRead(pinA) || !digitalRead(pinOK)) {
+            bool result = quit && digitalRead(pinA);
+            waitRelease();
+            return result;
+        }
+        if (!digitalRead(pinL)) quit = false;
+        if (!digitalRead(pinR)) quit = true;
+        esp_task_wdt_reset();
+        delay(15);
+    }
+}
+
+bool GameClient::pollControls(bool playing) {
+    left = !digitalRead(pinL);
+    right = !digitalRead(pinR);
+    bool a = !digitalRead(pinA), ok = !digitalRead(pinOK);
+    jump = attack = mine = false;
+    unsigned long now = millis();
+    if ((a && ok) || (left && right)) {
+        const bool menu = a && ok;
+        bool quit = false;
+        bool longPress = false;
+        while (menu ? (!digitalRead(pinA) && !digitalRead(pinOK))
+                    : (!digitalRead(pinL) && !digitalRead(pinR))) {
+            esp_task_wdt_reset();
+            if (millis() - now >= (menu ? 700UL : 1000UL)) {
+                longPress = true;
+                if (menu) quit = confirmQuit();
+                else {
+                    ProcessManager::instance().setForeground(-1);
+                    appHeartBeat();
+                }
+                break;
+            }
+            delay(10);
+        }
+        if (!menu && playing && !longPress) inv.nextHotbar();
+        waitRelease();
+        dayStart += millis() - now;
+        left = right = false;
+        return quit;
+    }
+
+    // Allow near-simultaneous presses to form a chord. Keep short taps on release.
+    if (a && !actionDown) { actionStart = now; attackSent = false; }
+    if (ok && !okDown) { okStart = now; jumpSent = false; }
+    if ((a || actionDown) && !attackSent && (!a || now - actionStart >= 65)) {
+        attack = attackSent = true;
+    }
+    if ((ok || okDown) && !jumpSent && (!ok || now - okStart >= 65)) {
+        jump = jumpSent = true;
+    }
+    mine = a && now - actionStart >= 400;
+    actionDown = a;
+    okDown = ok;
+    if (left || right) facingRight = right;
+    return false;
+}
+
 void GameClient::handleInput(float dt) {
     // Movement
     float nextX = playerX;
-    if (digitalRead(pinL) == LOW) nextX -= moveSpeed * dt;
-    if (digitalRead(pinR) == LOW) nextX += moveSpeed * dt;
+    if (left) nextX -= moveSpeed * dt;
+    if (right) nextX += moveSpeed * dt;
 
     if (nextX != playerX) {
         int checkX = (nextX > playerX) ? (int)(nextX + 0.9f) : (int)(nextX - 0.1f);
@@ -287,16 +376,14 @@ void GameClient::handleInput(float dt) {
     }
 
     // Jump
-    if (digitalRead(pinOK) == LOW && onGround) {
+    if (jump && onGround) {
         velY = velJump;
         onGround = false;
         vTaskDelay(2);
     }
 
     // Attack (pinA tap)
-    static bool lastA = HIGH;
-    bool curA = digitalRead(pinA);
-    if (curA == LOW && lastA == HIGH) {
+    if (attack) {
         // Start attack
         attacking = true;
         attackStart = millis();
@@ -305,39 +392,19 @@ void GameClient::handleInput(float dt) {
         bool hit = mobSystem.attackNearest(playerX, playerY, dmg, nullptr);
         if (hit) score += 10;
     }
-    lastA = curA;
 
-    // Break block (pinA long = hold)
-    static unsigned long aHeld = 0;
-    if (curA == LOW) {
-        if (aHeld == 0) aHeld = millis();
-        if (millis() - aHeld > 400) {
-            // Break block in front
-            int bx = (int)(playerX + 0.5f + (digitalRead(pinR) == LOW ? 1 : -1));
-            int by = (int)(playerY + 0.5f);
-            uint8_t broken = getBlockAt(bx, by);
-            if (broken != BLOCK_AIR) {
-                uint8_t item = blockToItem(broken);
-                if (item != ITEM_NONE) inv.addItem(item, 1);
-                addModification(bx, by, BLOCK_AIR);
-                score += 5;
-            }
-        }
-    } else {
-        aHeld = 0;
-    }
-
-    // Hotbar switch: L+OK or R+OK
-    static bool lastOK = HIGH;
-    bool curOK = digitalRead(pinOK);
-    if (curOK == LOW && lastOK == HIGH) {
-        if (digitalRead(pinL) == LOW) {
-            inv.prevHotbar();
-        } else if (digitalRead(pinR) == LOW) {
-            inv.nextHotbar();
+    if (mine) {
+        // Break block in front
+        int bx = (int)(playerX + 0.5f + (facingRight ? 1 : -1));
+        int by = (int)(playerY + 0.5f);
+        uint8_t broken = getBlockAt(bx, by);
+        if (broken != BLOCK_AIR) {
+            uint8_t item = blockToItem(broken);
+            if (item != ITEM_NONE) inv.addItem(item, 1);
+            addModification(bx, by, BLOCK_AIR);
+            score += 5;
         }
     }
-    lastOK = curOK;
 }
 
 void GameClient::handleInteract() {
@@ -365,14 +432,17 @@ void GameClient::applyDamage(int dmg) {
     lastDamageTime = millis();
 }
 
-void GameClient::checkPlayerDeath() {
+bool GameClient::checkPlayerDeath() {
     if (playerHP <= 0) {
-        drawDeathScreen();
-        while (digitalRead(pinOK) == HIGH) {
+        waitRelease();
+        for (;;) {
+            drawDeathScreen();
+            if (pollControls(false)) return true;
+            if (jump) break;
             esp_task_wdt_reset();
             delay(10);
         }
-        delay(200);
+        waitRelease();
         // Reset
         playerHP = playerMaxHP;
         playerX = 50.0f;
@@ -390,6 +460,7 @@ void GameClient::checkPlayerDeath() {
         spawnInitialMobs();
         generateWorld();
     }
+    return false;
 }
 
 // Mobs
@@ -406,7 +477,6 @@ void GameClient::spawnInitialMobs() {
 void GameClient::begin() {
     // Title screen + menu
     int menuIndex = 0;
-    bool selected = false;
 
     display.clearBuffer();
     display.setFont(u8g2_font_profont17_tr);
@@ -420,7 +490,9 @@ void GameClient::begin() {
     loadTexture("/GameClient/Minecraft/wood.bin", BLOCK_WOOD);
     loadTexture("/GameClient/Minecraft/leaves.bin", BLOCK_LEAVES);
 
-    while (!selected) {
+    waitRelease();
+    for (;;) {
+        if (pollControls(false)) return;
         display.clearBuffer();
         display.setFontMode(1);
         display.setBitmapMode(1);
@@ -439,33 +511,28 @@ void GameClient::begin() {
             display.drawStr(41, 33 + i * 11, items[i]);
             display.setDrawColor(1);
         }
-        display.drawStr(1, 63, "C3OS(R) C++");
+        display.drawStr(12, 63, "Hold OK + ACTION for menu");
         display.sendBuffer();
 
-        if (digitalRead(pinL) == LOW || digitalRead(pinR) == LOW) {
-            menuIndex = !menuIndex;
-            delay(150);
+        if (left) menuIndex = 0;
+        if (right) menuIndex = 1;
+        if (jump) {
+            waitRelease();
+            if (menuIndex == 0) break;
+            if (startMultiplayerSearch()) return;
+            waitRelease();
         }
-        if (digitalRead(pinOK) == LOW) {
-            selected = true;
-            delay(200);
-        }
-        yield();
+        esp_task_wdt_reset();
+        delay(10);
     }
 
-    if (menuIndex == 0) {
-        loadSettings_internal();
-        generateWorld();
-        giveStarterItems();
-        spawnInitialMobs();
-        dayStart = millis();
-        playerY = 10.0f;
-        runGame();
-        begin();
-    } else {
-        startMultiplayerSearch();
-        begin();
-    }
+    loadSettings_internal();
+    generateWorld();
+    giveStarterItems();
+    spawnInitialMobs();
+    dayStart = millis();
+    playerY = 10.0f;
+    runGame();
 }
 
 // runGame() — main game loop
@@ -480,6 +547,7 @@ void GameClient::runGame() {
     while (true) {
         esp_task_wdt_reset();
         appHeartBeat();
+        if (pollControls(true)) return;
 
         unsigned long now = millis();
         float dt = (now - lastTime) / 1000.0f;
@@ -612,13 +680,7 @@ void GameClient::runGame() {
         if (ft < 33) delay(33 - ft);
 
         // ── Death check
-        checkPlayerDeath();
-
-        // ── Exit: L+R+OK
-        if (digitalRead(pinL) == LOW && digitalRead(pinR) == LOW && digitalRead(pinOK) == LOW) {
-            delay(200);
-            break;
-        }
+        if (checkPlayerDeath()) return;
 
         esp_task_wdt_reset();
         vTaskDelay(1);
@@ -627,7 +689,7 @@ void GameClient::runGame() {
 
 // Multiplayer (unchanged from original)
 
-void GameClient::startMultiplayerSearch() {
+bool GameClient::startMultiplayerSearch() {
     display.clearBuffer();
     display.setFont(u8g2_font_4x6_tr);
     display.drawStr(22, 7, "Connecting to WiFi...");
@@ -638,8 +700,7 @@ void GameClient::startMultiplayerSearch() {
     if (!wm.autoConnect("ESP32C3", "123456789")) {
         display.drawStr(32, 20, "Connection Error");
         delay(2000);
-        begin();
-        return;
+        return false;
     }
 
     WiFiUDP udp;
@@ -675,6 +736,7 @@ void GameClient::startMultiplayerSearch() {
         display.sendBuffer();
         delay(2000);
     }
+    return found;
 }
 
 void GameClient::runMultiplayerGame(IPAddress serverIP) {
@@ -687,6 +749,8 @@ void GameClient::runMultiplayerGame(IPAddress serverIP) {
 
     while (true) {
         esp_task_wdt_reset();
+        if (pollControls(false)) return;
+        if (jump && onG) vY = -2.2f;
         vY += 0.25f;
         if (vY > 2.5f) vY = 2.5f;
         playerY += vY;
@@ -706,7 +770,7 @@ void GameClient::runMultiplayerGame(IPAddress serverIP) {
         if (currentMap.length() >= 180) {
             char bu = currentMap[5 * 18 + 9];
             char bb = currentMap[4 * 18 + 9];
-            char bf = (digitalRead(pinR) == LOW) ? currentMap[4 * 18 + 10] : currentMap[4 * 18 + 8];
+            char bf = facingRight ? currentMap[4 * 18 + 10] : currentMap[4 * 18 + 8];
             if (bu != '0') {
                 if (vY > 0) {
                     vY = 0;
@@ -731,13 +795,8 @@ void GameClient::runMultiplayerGame(IPAddress serverIP) {
         display.setDrawColor(1);
         display.sendBuffer();
 
-        if (digitalRead(pinL) == LOW) playerX -= 0.5f;
-        if (digitalRead(pinR) == LOW) playerX += 0.5f;
-        if ((digitalRead(pinL) == LOW && digitalRead(pinOK) == LOW) ||
-            (digitalRead(pinA) == LOW && digitalRead(pinOK) == LOW)) {
-            delay(250);
-            break;
-        }
+        if (left) playerX -= 0.5f;
+        if (right) playerX += 0.5f;
         delay(15);
         yield();
         vTaskDelay(1);

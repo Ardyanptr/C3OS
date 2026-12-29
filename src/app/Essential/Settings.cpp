@@ -83,7 +83,7 @@ void Settings::begin() {
     static bool initialized = false;
 
     if (!initialized) {
-        if (LittleFS.begin(true)) {
+        if (LittleFS.begin(false)) {
             load();
             apply();
             initialized = true;

@@ -86,9 +86,8 @@ void SystemRescue::doAutoFix() {
     delay(1000);
 
     if (!fsOk) {
-        _display->drawStr(10, 30, "FS Error! Formatting...");
+        _display->drawStr(10, 30, "FS unavailable");
         _display->sendBuffer();
-        LittleFS.format();
     }
 
     _display->drawStr(10, 40, "Checking I2C...");
