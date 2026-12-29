@@ -1,27 +1,30 @@
 ---@diagnostic disable: undefined-global
+-- Policy for the native Troops service. The boot VM can close after setup.
+troops = { scan_seconds = 60 }
 
-troops = {}
+local essential = {
+    "/cfg/update.json", "/cfg/user_prefs.lua", "/init.lua",
+    "/lib/ui.lua", "/security/troops.lua", "/systemd/rclocal.lua"
+}
 
 function troops.check_system()
-    local essential_files = {
-        "/cfg/update.json",
-        "/security/troops.lua",
-        "/init.lua"
-    }
-
-    for _, f in ipairs(essential_files) do
-        if not c3_file_exists(f) then
-            print("[TROOPS] CRITICAL: " .. f .. " component is missing")
-            return false
+    local healthy = true
+    for _, path in ipairs(essential) do
+        if not c3_file_exists(path) then
+            print("[TROOPS] Missing: " .. path)
+            healthy = false
         end
     end
-
     if c3_get_heap_kb() < 10 then
-        print("[TROOPS] CRITICAL: Not enough RAM!")
-        return false
+        print("[TROOPS] Low memory")
+        healthy = false
     end
-
-    return true
+    return healthy
 end
 
-print("[TROOPS] Guardian Loaded")
+-- Older firmware and the Publisher simulator only support boot checks.
+if type(c3_troops_watch) == "function" then
+    c3_troops_watch(troops.scan_seconds)
+else
+    print("[TROOPS] Boot checks only")
+end
