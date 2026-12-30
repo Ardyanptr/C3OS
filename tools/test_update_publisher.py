@@ -15,6 +15,34 @@ class PublisherTests(unittest.TestCase):
         self.files = {name: b"return true\n" for name in pub.REQUIRED}
         self.info = pub.metadata({"ver": "1.1.0011b"}, "Test")
 
+    def test_direct_usb(self):
+        devices = [{"port": "COM5", "hwid": "USB VID:PID=303A:1001"},
+                   {"port": "COM7", "hwid": "USB VID:PID=1A86:7523"},
+                   {"port": "COM9", "hwid": "USB VID:PID=2E8A:000A"}]
+        with patch.object(Path, "is_file", return_value=True), patch.object(
+                pub.subprocess, "check_output", return_value=json.dumps(devices)) as detect, patch.object(
+                pub.subprocess, "run") as run:
+            for choice in ("3", "1", "2", "12", "13", "23", "123"):
+                pub.upload_usb(dict.fromkeys(choice, ""))
+                args = run.call_args.kwargs
+                self.assertEqual(args["stdin"], pub.subprocess.DEVNULL)
+                env = args["env"]
+                self.assertEqual(env["C3_PUBLISH_BOARDS"], choice)
+                self.assertEqual(env["C3_DIRECT_UPLOAD"], "1")
+                if choice == "3":
+                    detect.assert_not_called()
+                for k, port in (("1", "COM5"), ("2", "COM7")):
+                    if k in choice:
+                        self.assertEqual(env["C3_PORT_" + k], port)
+            pub.upload_usb({"1": "8", "2": "com6"})
+            self.assertEqual(run.call_args.kwargs["env"]["C3_PORT_1"], "COM8")
+            run.reset_mock()
+            detect.return_value = json.dumps(devices + [devices[1] | {"port": "COM8"}])
+            for invalid in ({}, {"4": ""}, {"1": "COM5", "2": "5"}, {"2": ""}):
+                with self.assertRaises(pub.Stop):
+                    pub.upload_usb(invalid)
+            run.assert_not_called()
+
     def test_version_and_hashes(self):
         self.assertEqual(self.info["ver"], "1.1.0012b")
         self.files["data/commands/hi there.lua"] = b"abc"

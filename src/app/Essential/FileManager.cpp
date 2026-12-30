@@ -1,5 +1,6 @@
 #include "UI/desktop.h"
 #include "FileManager.h"
+#include "component/process_manager.h"
 #include "PrismLauncher.h"
 
 #include <LittleFS.h>
@@ -11,7 +12,7 @@
 #include "system16/lua_l/lua_l.h"
 #include "system16/esp826.h"
 
-Chip8 myChip8;
+
 
 struct FileItem {
     char name[64];
@@ -32,7 +33,7 @@ static const int VISIBLE_LINES = 4;
 
 static std::vector<FileItem> fileList;
 static bool redrawNeeded = true;
-static char pendingLua[128] = {0};
+static char pendingLua[136] = {0};
 static char pendingPrism[128] = {};
 
 static void scanDirectory() {
@@ -188,7 +189,7 @@ static void onOK() {
         if (String(full).startsWith("/prism/")) return;
         if (String(selected.name).endsWith(".lua")) {
             strcpy(pendingLua, full);
-        } else if (String(selected.name).endsWith(".ch8")) {
+        } else if (strrchr(selected.name, '.') && !strcasecmp(strrchr(selected.name, '.'), ".ch8")) {
             strcpy(pendingLua, "CHIP8:");
             strcat(pendingLua, full);
         }
@@ -282,7 +283,8 @@ void runFileManager() {
     btnOK.attachLongPressStart([]() { exitManager = true; });
     btnAction.attachClick(onAction);
 
-    while (!exitManager) {
+    auto managerTask = ProcessManager::instance().currentProcess();
+    while (!exitManager && (!managerTask || managerTask->state != PROC_STOPPING)) {
         esp_task_wdt_reset();
         btnUp.tick();
         btnDown.tick();
@@ -297,32 +299,7 @@ void runFileManager() {
         }
         if (pendingLua[0]) {
             if (strncmp(pendingLua, "CHIP8:", 6) == 0) {
-                const char* romPath = pendingLua + 6;
-                myChip8.init(&display);
-                if (myChip8.loadROM(romPath)) {
-                    myChip8.start();
-                    bool chip8Done = false;
-                    while (!chip8Done) {
-                        btnUp.tick();
-                        btnDown.tick();
-                        btnOK.tick();
-                        btnAction.tick();
-                        if (digitalRead(BUTTON_ACTION) == LOW) {
-                            unsigned long start = millis();
-                            while (digitalRead(BUTTON_ACTION) == LOW) {
-                                if (millis() - start > 1000) {
-                                    chip8Done = true;
-                                    break;
-                                }
-                                delay(10);
-                                esp_task_wdt_reset();
-                            }
-                        }
-                        delay(20);
-                        esp_task_wdt_reset();
-                    }
-                    myChip8.stop();
-                }
+                playChip8(pendingLua + 6);
             } else {
                 runLuaScript(pendingLua);
             }

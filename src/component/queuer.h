@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
+#include "system16/DeskTasks.h"
 #include <functional>
 #include <queue>
 
@@ -13,7 +14,7 @@ std::queue<Job> jobQueue;
 SemaphoreHandle_t queueMutex;
 
 inline void workerTask(void* arg) {
-    for (;;) {
+    for (DeskWorker self; !self.stop;) {
         Job job = nullptr;
 
         xSemaphoreTake(queueMutex, portMAX_DELAY);
@@ -26,6 +27,7 @@ inline void workerTask(void* arg) {
         if (job) job();
         vTaskDelay(1);
     }
+    vTaskDelete(nullptr);
 }
 
 inline void addBackgroundJob(Job job) {
@@ -40,23 +42,6 @@ inline void initBackgroundManager() {
         xTaskCreate(workerTask, "Worker", WORKER_STACK, nullptr, 1, nullptr);
     }
 
-    xTaskCreate(
-        [](void* args) {
-            for (;;) {
-                if (Serial.available()) {
-                    String cmd = Serial.readStringUntil('\n');
-                    cmd.trim();
-
-                    if (cmd == "PING") {
-                        Serial.println("PONG");
-                    } else if (cmd == "REBOOT") {
-                        Serial.println("Rebooting via software...");
-                        delay(500);
-                        esp_restart();
-                    }
-                }
-                vTaskDelay(100 / portTICK_PERIOD_MS);
-            }
-        },
-        "SerialRecovery", 2048, nullptr, 1, nullptr);
+    extern void deskSerial(void*);
+    xTaskCreate(deskSerial, "SerialRecovery", 10240, nullptr, 1, nullptr);
 }

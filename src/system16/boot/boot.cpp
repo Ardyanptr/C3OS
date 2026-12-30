@@ -19,6 +19,7 @@
 #include "system16/oled_animation.h"
 #include "system16/state.h"
 #include "system16/update.h"
+#include "system16/security/Troops.h"
 #include "app/Essential/Settings.h"
 
 std::vector<String> bootLogs;
@@ -372,6 +373,10 @@ void fast_boot() {
         }
     }
 
+    if (fsOk) {
+        Troops::registerMonitor();
+        startServiceByName("Troops");
+    }
     sb_push("init: fast boot complete");
     boot_count = 0;
 
@@ -517,16 +522,16 @@ void full_boot() {
         sb_push("uart: ESP8266 init skipped");
     }
 
-    sb_push("update: check pending update");
-    applyPendingUpdate();
-    esp_task_wdt_reset();  // Reset watchdog after update check
+    bool initOK = false;
     if (LittleFS.exists("/init.lua")) {
         sb_push("init: run /init.lua");
-        runLuaScriptArgs("/init.lua", "");
+        initOK = runLuaScriptArgs("/init.lua", "");
         esp_task_wdt_reset();
     } else {
         sb_push("init: /init.lua missing");
     }
+    if (!initOK) C3Update::finishTrial(false);
+    if (sysConfig.init_service) Troops::registerMonitor();
     sb_push("svc: start registered services");
     startService();
     esp_task_wdt_reset();  // Reset watchdog after starting services
@@ -543,6 +548,7 @@ void full_boot() {
     } else {
         drawMenu();
     }
+    C3Update::finishTrial(initOK);
 }
 
 void safe_boot() {
@@ -741,6 +747,7 @@ void boot() {
     }
 
     C3EC::stage(EC::Stage::Services);
+    if (boot_mode == BOOT_NORMAL && C3Update::trialPending()) isFastBoot = false;
     if (isFastBoot && boot_mode != BOOT_SAFE) {
         fast_boot();
         return;

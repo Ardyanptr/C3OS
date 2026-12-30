@@ -1,4 +1,9 @@
 #include "esp826.h"
+#include "Desk.h"
+#include "DeskTasks.h"
+#include <LittleFS.h>
+#include <mbedtls/base64.h>
+#include <atomic>
 
 #include <Arduino.h>
 
@@ -24,14 +29,16 @@ void esp8266CommunicationTask(void* param) {
     static char buffer[128];
     int index = 0;
 
-    while (true) {
+    for (DeskWorker self; !self.stop;) {
         esp_task_wdt_reset();
         while (Serial1.available()) {
             char c = Serial1.read();
 
             if (c == '\n') {
+                deskCount(1);
                 buffer[index] = '\0';
 
+                deskUartLine(buffer);
                 if (!strncmp(buffer, "MIND1:", 6)) receiveMind(buffer+6);
                 else if (strcmp(buffer, "AVR8266:HEARTBEAT!") != 0) {
                     Serial.print("<< FROM ESP8266: ");
@@ -51,16 +58,19 @@ void esp8266CommunicationTask(void* param) {
 
         vTaskDelay(pdMS_TO_TICKS(20));
     }
+    esp8266TaskHandle = nullptr;
+    vTaskDelete(nullptr);
 }
 
 void blinkESP8266(void* pvParam) {
-    while (true) {
+    for (DeskWorker self; !self.stop;) {
         sendCommand("avr:blink");
         vTaskDelay(10 / portTICK_PERIOD_MS);
         sendCommand("avr:blink");
 
-        vTaskDelay(5000 / portTICK_PERIOD_MS);
+        for (int i=0; i<10 && !self.stop; ++i) delay(500);
     }
+    vTaskDelete(nullptr);
 }
 
 void setupESP8266Communication() {
@@ -85,15 +95,81 @@ void setupESP8266Communication() {
 
 void sendCommand(String cmd) {
     Serial1.println(cmd);
+    deskCount(0);
     vTaskDelay(1 / portTICK_PERIOD_MS);
 }
 
+static volatile bool readyForDesk;
+static volatile uint32_t pressedUntil[4];
+static std::atomic<uint32_t> linkCounts[4]{};
+
 void processSerialInput() {
-    if (Serial.available()) {
+    if (!readyForDesk) {
+        readyForDesk = true;
+        Serial.println("@D READY");
+    }
+}
+bool deskPressed(unsigned pin) {
+    if (pin >= 4) return false;
+    const uint32_t remaining = pressedUntil[pin] - millis();
+    return remaining > 0 && remaining <= 180;
+}
+void deskCount(unsigned channel) { ++linkCounts[channel]; }
+
+#include "DeskTransfer.inc"
+
+static void deskRequest(String cmd) {
+    if (cmd == "@D TASKS" || cmd.startsWith("@D STOP ")) return deskTasks(cmd);
+    if (cmd.startsWith("@D PUT ")) return transfer.request(cmd.substring(7));
+    if (cmd.startsWith("@D RC ")) return liveConsole(cmd.substring(6));
+    if (cmd == "@D HELLO") {
+        Serial.println("@D OK 2");
+    } else if (cmd == "@D FRAME") {
+        static uint8_t frame[1024], encoded[1370];
+        if (!i2cMutex || !xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(20))) return;
+        display.snapshot(frame);
+        xSemaphoreGive(i2cMutex);
+        size_t len;
+        if (!mbedtls_base64_encode(encoded, sizeof(encoded), &len, frame, sizeof(frame)))
+            Serial.printf("@D F %s\n", (char*)encoded);
+    } else if (cmd == "@D LINKS") {
+        Serial.printf("@D L %lu %lu %lu %lu\n", (unsigned long)linkCounts[0],
+            (unsigned long)linkCounts[1], (unsigned long)linkCounts[2], (unsigned long)linkCounts[3]);
+    } else if (cmd.startsWith("@D KEY ") && cmd.length()==8 && cmd[7]>='0' && cmd[7]<='3') {
+        pressedUntil[cmd[7]-'0'] = millis()+180;
+    } else if (cmd.startsWith("@D LS /")) {
+        if (cmd.indexOf("/../") >= 0 || cmd.endsWith("/..")) {
+            Serial.println("@D ERR directory");
+            return;
+        }
+        File dir = LittleFS.open(cmd.substring(6), "r");
+        if (!dir || !dir.isDirectory()) {
+            Serial.println("@D ERR directory");
+            return;
+        }
+        while (File entry = dir.openNextFile()) {
+            String name(entry.name());
+            name.replace("\n", "?");
+            name.replace("\r", "?");
+            Serial.printf("@D I %c %u %s\n", entry.isDirectory()?'D':'F', unsigned(entry.size()), name.c_str());
+        }
+        Serial.println("@D END");
+    }
+}
+
+void deskSerial(void*) {
+    for (;;) {
+        delay(5);
+        transfer.expire();
+        if (!Serial.available()) continue;
         String cmd = Serial.readStringUntil('\n');
         cmd.trim();
 
-        if (cmd == "ping") {
+        if (cmd == "PING") Serial.println("PONG");
+        else if (cmd == "REBOOT") { delay(500); esp_restart(); }
+        else if (!readyForDesk) continue;
+        else if (cmd.startsWith("@D ")) deskRequest(cmd);
+        else if (cmd == "ping") {
             sendCommand("PING");
             Serial.println(">> Sent: PING");
         } else if (cmd == "led on") {

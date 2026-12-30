@@ -1,3 +1,6 @@
+#include "system16/emulator/Chip8.h"
+extern void runOnlinePlayer();
+
 static const char* launcherLabel(int index) {
     return index < builtinCount ? menuItems[index] : shortcutLinks[index - builtinCount].label;
 }
@@ -54,7 +57,9 @@ static void drawDock(int lift, int stretch) {
     }
 }
 
+static unsigned long lastMenuFrame = 0;
 static void renderMenu(bool entering) {
+    lastMenuFrame = millis();
     auto& prism = Prism::Engine::get();
     if (entering) {
         if (!prism.ready() && LittleFS.exists("/prism/containers")) prism.begin();
@@ -64,6 +69,7 @@ static void renderMenu(bool entering) {
     }
     char notice[26];
     if (prism.notification(notice, sizeof(notice))) Liveness::Notifications::show(notice);
+    if (const char* alert = Troops::notification()) Liveness::Notifications::show(alert);
     appRunning = false;
     currentApp = -1;
     anrActive = sysConfig.anr_active;
@@ -153,7 +159,9 @@ static void animateLaunch(int index) {
         display.sendChangedBuffer();
         esp_task_wdt_reset();
         if (elapsed >= DesktopUI::jelloDuration) break;
-        delay(DesktopUI::animationFrameInterval);
+        const unsigned long spent = millis() - start - elapsed;
+        delay(spent < DesktopUI::animationFrameInterval
+                  ? DesktopUI::animationFrameInterval - spent : 1);
     }
 }
 
@@ -194,7 +202,8 @@ void runApp(int index) {
     currentApp = index;
 
     while (ProcessManager::instance().getForegroundId() == pid) {
-        if (app.entry != runGameClient_SWT && digitalRead(BUTTON_ACTION) == LOW) {
+        if (app.entry != runGameClient_SWT && app.entry != runChip8 && app.entry != runOnlinePlayer &&
+            !chip8OwnsAction() && digitalRead(BUTTON_ACTION) == LOW) {
             unsigned long start = millis();
             while (digitalRead(BUTTON_ACTION) == LOW) {
                 if (millis() - start > 1000) {

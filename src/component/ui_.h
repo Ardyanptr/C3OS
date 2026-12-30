@@ -62,6 +62,7 @@ void showAlert(const char* title, const char* message_col1, const char* message_
         return;
     });
 
+    btnOK.setClickTicks(400);
     btnOK.attachDoubleClick([]() {
         drawMenu();
         return;

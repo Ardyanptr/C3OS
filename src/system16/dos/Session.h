@@ -7,6 +7,7 @@ struct Session {
     Args args;
     Leave leave = Leave::Stay;
     unsigned long start = 0, timeoutStart = 0;
+    bool live = false;
     bool mounted = false, writable = false;
     char cwd[96] = "/";
     int contrast = -1;

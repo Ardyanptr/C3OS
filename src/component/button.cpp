@@ -2,6 +2,12 @@
 #include "button.h"
 
 void detachCallback() {
+    // Single clicks fire on the next tick. Double-click screens opt in locally.
+    btnUp.setClickTicks(0);
+    btnDown.setClickTicks(0);
+    btnOK.setClickTicks(0);
+    btnAction.setClickTicks(0);
+
     btnUp.attachClick([]() {});
     btnUp.attachDoubleClick([]() {});
     btnUp.attachMultiClick([]() {});

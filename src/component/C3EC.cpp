@@ -2,6 +2,7 @@
 #include "config/config.h"
 #include "system16/security/tpm/C3TPM.h"
 #include <Wire.h>
+#include "../system16/Desk.h"
 #include <atomic>
 
 namespace C3EC {
@@ -45,6 +46,7 @@ bool transmit(const void* src, size_t n) {
     Wire.beginTransmission(EC::Address);
     size_t written = Wire.write((const uint8_t*)src, n);
     const auto rc = Wire.endTransmission();
+    if (!rc && written == n) deskCount(2);
     if (rc) linkFailure("TX rc", rc, 0);
     else if (written != n) linkFailure("TX bytes", written, n);
     return rc == 0 && written == n;
@@ -65,6 +67,7 @@ bool receive(void* dest, uint8_t n) {
             return false;
         }
         p[i] = value;
+        if (i+1 == n) deskCount(3);
     }
     return true;
 }

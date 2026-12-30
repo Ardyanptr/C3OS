@@ -15,6 +15,7 @@ static bool checkAppHeartbeat(void (*bindButtons)()) {
     appLastBeat = millis();
     Process* proc = ProcessManager::instance().currentProcess();
     if (!proc) return false;
+    if (bindButtons && proc->state == PROC_STOPPING) return true;
 
     // Sample our own stack. The task manager might draw after this task has exited.
     if (appLastBeat - proc->lastHeartbeat >= 1000 || proc->state == PROC_BACKGROUND) {

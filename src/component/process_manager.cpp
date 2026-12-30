@@ -1,4 +1,25 @@
+// Optional UI mirror for Pico diagnostics. The OLED uses the local frame.
+#ifndef C3OS_PICO_UI_MIRROR
+#define C3OS_PICO_UI_MIRROR 0
+#endif
+#if C3OS_PICO_UI_MIRROR
+#include "system16/emulator/Chip8.h"
+#include "../../../shared/GPUProtocol.h"
+#endif
 #include "process_manager.h"
+#include "system16/DeskTasks.h"
+#include <Wire.h>
+#include <algorithm>
+#include "config/config.h"
+
+// Only the launcher mutates the process vector. Pass an ID, never a borrowed
+// Process pointer, from the USB task to the owner.
+static std::atomic<int> terminatePid{0};
+
+bool queueAppTermination(int pid) {
+    int none = 0;
+    return terminatePid.compare_exchange_strong(none, pid);
+}
 #include <esp_task_wdt.h>
 #include <new>
 #include <esp_heap_caps.h>
@@ -161,6 +182,20 @@ void ProcessManager::setForeground(int id) {
 }
 
 void ProcessManager::update() {
+    const int requested = terminatePid.load();
+    if (requested) {
+        bool deferred = false;
+        for (auto* p : processes) {
+            if (p->id != requested || p->state >= PROC_STOPPING) continue;
+            // A task deleted while drawing would strand the OLED bus mutex.
+            deferred = i2cMutex && xSemaphoreGetMutexHolder(i2cMutex) == p->handle;
+            break;
+        }
+        if (!deferred) {
+            terminatePid = 0;
+            killProcess(requested);
+        }
+    }
     // Cleanup finished processes
     for (auto it = processes.begin(); it != processes.end();) {
         if ((*it)->state == PROC_FINISHED || (*it)->state == PROC_KILLED) {
@@ -198,38 +233,200 @@ static bool isCurrentTaskForeground() {
     return !current || current->id == foreground;
 }
 
-void C3OSDisplay::sendBuffer() {
-    if (isCurrentTaskForeground()) {
-        if (xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-            lastFrameValid = false;
-            U8G2::sendBuffer();
-            xSemaphoreGive(i2cMutex);
+#if C3OS_PICO_UI_MIRROR
+// GPU2Pico pipeline:
+// ESP32 sends dirty spans to Pico and verifies the committed pages by CRC.
+namespace {
+constexpr uint8_t GPU_ADDR = GPUProto::GPU_ADDR;
+constexpr uint32_t GPU_FAST_HZ = 400000;
+constexpr uint32_t GPU_SLOW_HZ = 100000;
+constexpr uint32_t GPU_RETRY_MS = 2000;
+
+uint32_t gpuHz = GPU_FAST_HZ;
+bool gpuOnline = false;
+uint32_t gpuRetryAt = 0;
+
+// Guarded by i2cMutex to avoid large stack allocations on FreeRTOS task stacks.
+uint8_t gpuTxBuf[5 + GPUProto::MAX_SPAN_BYTES];
+uint16_t gpuSequence = 0;
+
+bool gpuWrite(const uint8_t* data, size_t len) {
+    Wire.beginTransmission(GPU_ADDR);
+    const size_t written = Wire.write(data, len);
+    return Wire.endTransmission() == 0 && written == len;
+}
+
+bool gpuRead(uint8_t* dst, uint8_t len) {
+    // Allow RP2040 STOP_DET IRQ to finish preparing the reply before reading.
+    delayMicroseconds(150);
+    const int got = Wire.requestFrom(GPU_ADDR, len);
+    if (got != len) {
+        while (Wire.available()) Wire.read();
+        return false;
+    }
+    for (uint8_t i = 0; i < len; ++i) {
+        int b = Wire.read();
+        if (b < 0) return false;
+        dst[i] = static_cast<uint8_t>(b);
+    }
+    return true;
+}
+
+bool gpuStatus(GPUProto::StatusReply& st) {
+    const uint8_t cmd[2] = {GPUProto::Tag, GPUProto::OpReadStatus};
+    if (!gpuWrite(cmd, sizeof(cmd))) return false;
+    if (!gpuRead(reinterpret_cast<uint8_t*>(&st), sizeof(st))) return false;
+    return st.tag == GPUProto::Tag && st.version == GPUProto::Version;
+}
+
+bool gpuUploadSpans(const uint8_t* frame, const uint8_t* firstCol, const uint8_t* lastCol,
+                       uint8_t dirtyMask, bool fullSync) {
+    if (fullSync) {
+        const uint8_t beginCmd[3] = {GPUProto::Tag, GPUProto::OpBeginFrame, GPUProto::FlagFullFrame};
+        if (!gpuWrite(beginCmd, sizeof(beginCmd))) return false;
+    }
+
+    // 1. ESP32 -> Pico: send dirty spans to back buffer.
+    for (uint8_t page = 0; page < GPUProto::PAGES; ++page) {
+        if (!fullSync && !(dirtyMask & (1u << page))) continue;
+        const uint16_t startX = fullSync ? 0 : static_cast<uint16_t>(firstCol[page] * 8);
+        const uint16_t endX = fullSync ? GPUProto::BYTES_PER_PAGE : static_cast<uint16_t>((lastCol[page] + 1) * 8);
+        for (uint16_t x = startX; x < endX; x += GPUProto::MAX_SPAN_BYTES) {
+            const uint8_t chunk = static_cast<uint8_t>(
+                std::min<uint16_t>(GPUProto::MAX_SPAN_BYTES, endX - x));
+            gpuTxBuf[0] = GPUProto::Tag;
+            gpuTxBuf[1] = GPUProto::OpWriteSpan;
+            gpuTxBuf[2] = page;
+            gpuTxBuf[3] = static_cast<uint8_t>(x);
+            gpuTxBuf[4] = chunk;
+            memcpy(gpuTxBuf + 5, frame + page * GPUProto::BYTES_PER_PAGE + x, chunk);
+            if (!gpuWrite(gpuTxBuf, 5 + chunk)) return false;
         }
     }
+
+    // 2. Process & commit dirty pages on Pico (back -> front).
+    const uint8_t commitCmd[3] = {GPUProto::Tag, GPUProto::OpCommit, GPUProto::FlagNone};
+    if (!gpuWrite(commitCmd, sizeof(commitCmd))) return false;
+
+    // FlagNone commits unchanged pixels. Never overwrite the local OLED
+    // source with unverified bytes from the slave.
+    const uint8_t expectedMask = fullSync ? 0xFF : dirtyMask;
+    uint16_t crc = 0xFFFF;
+    for (int page = 0; page < GPUProto::PAGES; ++page) {
+        if (expectedMask & (1u << page)) {
+            crc = GPUProto::crc16(frame + page * GPUProto::BYTES_PER_PAGE,
+                                  GPUProto::BYTES_PER_PAGE, crc);
+        }
+    }
+    GPUProto::StatusReply st{};
+    if (!gpuStatus(st) || !st.ready || st.dirtyMask != expectedMask ||
+        st.frameSeq != static_cast<uint16_t>(gpuSequence + 1) || st.crc16 != crc)
+        return false;
+    gpuSequence = st.frameSeq;
+    return true;
+}
+
+void processFrameViaGPU(const uint8_t* frame, const uint8_t* firstCol,
+                        const uint8_t* lastCol, uint8_t dirtyMask) {
+    const uint32_t now = millis();
+    if (!gpuOnline && static_cast<int32_t>(now - gpuRetryAt) < 0) return;
+
+    const uint32_t prevHz = Wire.getClock();
+    if (prevHz != gpuHz) Wire.setClock(gpuHz);
+
+    bool ok = gpuOnline;
+    if (!ok) {
+        GPUProto::StatusReply st{};
+        ok = gpuStatus(st) && st.ready;
+        gpuSequence = st.frameSeq;
+    }
+    if (ok) ok = gpuUploadSpans(frame, firstCol, lastCol, dirtyMask, !gpuOnline);
+
+    if (prevHz && Wire.getClock() != prevHz) Wire.setClock(prevHz);
+
+    gpuOnline = ok;
+    if (!ok) {
+        // Avoid blocking the current OLED flush on a second full upload.
+        gpuHz = gpuHz == GPU_FAST_HZ ? GPU_SLOW_HZ : GPU_FAST_HZ;
+        gpuRetryAt = millis() + GPU_RETRY_MS;
+    }
+}
+}  // namespace
+#endif
+
+void C3OSDisplay::sendBuffer() {
+    sendChangedBuffer();
 }
 
 void C3OSDisplay::sendChangedBuffer(bool forceFull) {
-    if (!isCurrentTaskForeground() || xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) != pdTRUE)
+    if (!isCurrentTaskForeground() || !i2cMutex ||
+        xSemaphoreTake(i2cMutex, pdMS_TO_TICKS(100)) != pdTRUE)
         return;
 
-    const uint8_t* frame = getBufferPtr();
-    if (forceFull || !lastFrameValid) {
-        U8G2::sendBuffer();
+    uint8_t* frame = getBufferPtr();
+    uint16_t changedTiles[tileRows] = {};
+    uint8_t firstCol[tileRows];
+    uint8_t lastCol[tileRows];
+    uint8_t dirtyMask = 0;
+    bool fullFlush = forceFull || !lastFrameValid;
+
+    if (fullFlush) {
+        dirtyMask = 0xFF;
+        for (uint8_t row = 0; row < tileRows; ++row) {
+            firstCol[row] = 0;
+            lastCol[row] = tileColumns - 1;
+        }
     } else {
         // At R0, each SSD1315 tile is eight contiguous bytes in the framebuffer.
         for (uint8_t row = 0; row < tileRows; ++row) {
-            int first = tileColumns;
+            uint8_t first = tileColumns;
             int last = -1;
             for (uint8_t col = 0; col < tileColumns; ++col) {
                 const unsigned offset = (row * tileColumns + col) * 8;
                 if (memcmp(frame + offset, lastFrame + offset, 8) != 0) {
+                    changedTiles[row] |= 1u << col;
                     if (first == tileColumns) first = col;
                     last = col;
                 }
             }
-            if (last >= first) updateDisplayArea(first, row, last - first + 1, 1);
+            if (last >= first) {
+                firstCol[row] = first;
+                lastCol[row] = static_cast<uint8_t>(last);
+                dirtyMask |= static_cast<uint8_t>(1u << row);
+            }
+        }
+        if (dirtyMask == 0) {
+            xSemaphoreGive(i2cMutex);
+            return;
         }
     }
+
+#if C3OS_PICO_UI_MIRROR
+    // CHIP-8 frames already came from Pico. Resync the UI mirror on exit.
+    if (chip8OwnsAction()) gpuOnline = false;
+    else processFrameViaGPU(frame, firstCol, lastCol, dirtyMask);
+#endif
+
+    if (fullFlush) {
+        U8G2::sendBuffer();
+    } else {
+        for (uint8_t row = 0; row < tileRows; ++row) {
+            if (dirtyMask & (1u << row)) {
+                // Split distant sprites. Bridge small gaps to avoid extra OLED commands.
+                uint8_t start = firstCol[row], end = start;
+                for (uint8_t col = start + 1; col <= lastCol[row]; ++col) {
+                    if (!(changedTiles[row] & (1u << col))) continue;
+                    if (col - end > 3) {
+                        updateDisplayArea(start, row, end - start + 1, 1);
+                        start = col;
+                    }
+                    end = col;
+                }
+                updateDisplayArea(start, row, end - start + 1, 1);
+            }
+        }
+    }
+
     memcpy(lastFrame, frame, sizeof(lastFrame));
     lastFrameValid = true;
     xSemaphoreGive(i2cMutex);

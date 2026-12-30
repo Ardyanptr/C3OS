@@ -5,6 +5,7 @@ void showActionGUI() {
     detachCallback();
 
     btnAction.attachClick(shutdown_now);
+    btnAction.setClickTicks(400);
     btnAction.attachDoubleClick(restart_now);
 
     btnAction.attachLongPressStart([]() {
@@ -28,8 +29,8 @@ void showActionGUI() {
     // The main loop is waiting for this function to return. Keep checking buttons here
     // or the Back action will never fire.
     while (isActionActive) {
-        btnAction.tick();
-        btnOK.tick();
+        btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
+        btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
 
         esp_task_wdt_reset();
         vTaskDelay(10 / portTICK_PERIOD_MS);
@@ -66,14 +67,15 @@ void showShortcutGUI() {
         // Keep feeding the watchdog while we wait.
         while (true) {
             esp_task_wdt_reset();
-            btnOK.tick();
-            btnAction.tick();
+            btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
+            btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
 
             vTaskDelay(5);
             yield();
         }
     });
 
+    btnOK.setClickTicks(400);
     btnOK.attachDoubleClick([]() {
         isGUIActive = false;
 
@@ -95,9 +97,9 @@ void showShortcutGUI() {
     display.sendBuffer();
 
     while (isGUIActive) {
-        btnUp.tick();
-        btnOK.tick();
-        btnAction.tick();
+        btnUp.tick(!digitalRead(BUTTON_UP) || deskPressed(BUTTON_UP));
+        btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
+        btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
 
         esp_task_wdt_reset();
         vTaskDelay(10 / portTICK_PERIOD_MS);

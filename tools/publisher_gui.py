@@ -1,4 +1,5 @@
 """C3OS desktop publisher. All release decisions stay in update_publisher."""
+import json
 import os
 import queue
 import re
@@ -28,7 +29,7 @@ def worker(action, token, value):
     elif action == "resume":
         pub.promote(pub.git("rev-parse", "--verify", pub.PENDING), ask)
     elif action == "usb":
-        pub.boards(value, ask, separate_console=True)
+        pub.upload_usb(json.loads(value))
     else:
         raise pub.Stop("Aksi tidak dikenal")
 
@@ -60,7 +61,7 @@ def launch(action, value, events):
 NAVY, BG, TEXT, MUTED = "#14243a", "#eff3f8", "#172d46", "#52687f"
 BLUE, GREEN, RED = "#205acd", "#04755b", "#b52f45"
 ACTIONS = dict(preview="Periksa paket", diff="Lihat diff lengkap",
-               publish="Buat kandidat", resume="Lanjutkan kandidat", usb="Build & review USB")
+               publish="Buat kandidat", resume="Lanjutkan kandidat", usb="Upload yang dicentang")
 
 
 class Publisher:
@@ -68,7 +69,7 @@ class Publisher:
         self.root = root
         root.title("C3OS  /  Update Publisher")
         root.geometry("1080x730")
-        root.minsize(860, 620)
+        root.minsize(860, 710)
         root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.events = queue.Queue(maxsize=1200)
@@ -99,13 +100,21 @@ class Publisher:
         self.action(side, "resume")
         self.heading(side, "USB lokal")
         self.boards = {}
-        for k, name in (("2", "ESP8266"), ("3", "RP2040  /  BOOTSEL")):
+        self.ports = {}
+        for k, name in (("1", "ESP32-C3"), ("2", "ESP8266"), ("3", "Pico / BOOTSEL")):
+            row = tk.Frame(side, bg="white")
+            row.pack(fill="x")
             var = self.boards[k] = tk.BooleanVar()
-            box = tk.Checkbutton(side, variable=var, text=name, bg="white", fg=TEXT,
+            box = tk.Checkbutton(row, variable=var, text=name, bg="white", fg=TEXT,
                                  activebackground="white", font=("Segoe UI", 10))
-            box.pack(anchor="w")
+            box.pack(side="left")
+            if k != "3":
+                port = self.ports[k] = tk.Entry(row, width=8)
+                port.pack(side="right")
+                self.label(row, "COM", 9, MUTED).pack(side="right", padx=4)
+                self.controls.append(port)
             self.controls.append(box)
-        self.action(side, "usb")
+        self.action(side, "usb", True)
 
         main = tk.Frame(root, bg=BG, padx=18, pady=14)
         main.pack(fill="both", expand=True)
@@ -139,8 +148,9 @@ class Publisher:
                    "2  Tinjau diff, lalu isi judul untuk membuat kandidat.\n"
                    "   GitHub Actions harus lulus sebelum rilis ke main.\n\n"
                    "3  Jika koneksi terputus, lanjutkan kandidat tersimpan.\n\n"
-                   "USB lokal\nPilih board untuk build dan review tanpa GitHub.\n"
-                   "Upload memerlukan konfirmasi terpisah.\n")
+                   "USB lokal\nCentang board lalu klik Upload yang dicentang.\n"
+                   "Kosongkan port untuk deteksi otomatis atau isi nomor COM.\n"
+                   "Sambungkan Pico dalam mode BOOTSEL sebelum upload.\n")
         root.after(50, self.poll)
 
     @staticmethod
@@ -180,8 +190,10 @@ class Publisher:
                 "Rilis ke main tetap perlu konfirmasi."):
             return
         if action == "usb":
-            value = "".join(k for k, v in self.boards.items() if v.get())
-            if not value:
+            selected = {k: self.ports[k].get().strip() if k in self.ports else ""
+                        for k, v in self.boards.items() if v.get()}
+            value = json.dumps(selected)
+            if not selected:
                 return messagebox.showwarning("USB", "Pilih minimal satu board.")
         self.busy = True
         self.cancelled = False
@@ -190,7 +202,7 @@ class Publisher:
         for c in self.controls:
             c.configure(state="disabled")
         self.heading_text.configure(text=ACTIONS[action])
-        self.summary.configure(text="Memeriksa sumber lokal...")
+        self.summary.configure(text="Mengunggah firmware USB..." if action == "usb" else "Memeriksa sumber lokal...")
         self.status.configure(text="Berjalan", fg="#bcd8ff")
         self.progress.start(12)
         self.log.configure(state="normal")
@@ -265,6 +277,8 @@ class Publisher:
                     c.configure(state="normal")
                 status = "Gagal" if data else "Dibatalkan" if self.cancelled else "Selesai"
                 self.status.configure(text=status, fg="#ffb3b3" if data else "#91efcf")
+                if not data and self.heading_text.cget("text") == ACTIONS["usb"]:
+                    self.summary.configure(text="Upload USB selesai.")
                 if data or self.cancelled:
                     self.summary.configure(text="Periksa log di bawah." if data else "Operasi dibatalkan.")
                     self.log.see("end")

@@ -1,4 +1,5 @@
 #include "lua_l.h"
+#include "system16/security/Troops.h"
 
 extern "C" {
 #include <lauxlib.h>
@@ -14,6 +15,8 @@ extern "C" {
 
 #include "button_state.h"
 #include "esp_task_wdt.h"
+#include "system16/DeskTasks.h"
+#include "component/process_manager.h"
 #include "icons/icon.h"
 #include "system16/MemFusion/MemFusion.h"
 #include "system16/MemFusion/ECReader.h"
@@ -517,8 +520,14 @@ static lua_State* luaCreateState() {
     return L;
 }
 
+static bool luaTaskStopping() {
+    auto process = ProcessManager::instance().currentProcess();
+    return process && process->state == PROC_STOPPING;
+}
+
 void runLuaScript(const char* path) {
     if (luaRunning) return;
+    DeskProgram program(path);
     luaRunning = true;
 
     lua_State* L = luaCreateState();
@@ -537,11 +546,14 @@ void runLuaScript(const char* path) {
     btnAction_Event = BTN_NONE;
     portEXIT_CRITICAL(&btnMux);
 
+    lua_sethook(L, [](lua_State* vm, lua_Debug*) {
+        if (luaTaskStopping()) luaL_error(vm, "Stop requested");
+    }, LUA_MASKCOUNT, 4096);
     const auto mode = Settings::instance->get().memFusion;
     if (mode == 0 || mode == 3) {
         if (!MemFusion::loadScript(L, path, mode == 3) || lua_pcall(L, 0, 0, 0) != LUA_OK) {
             Serial.printf("[Lua] Cannot run %s\n", path);
-            lua_not_respond();
+            if (!luaTaskStopping()) lua_not_respond();
         }
     } else {
         Serial1.println("avr32:fusion-on:64");
@@ -599,19 +611,27 @@ void runLuaScript(const char* path) {
     delay(100);
 }
 
-void runLuaScriptArgs(const char* path, const String& cmdline) {
-    if (luaRunning) return;
+bool runLuaScriptArgs(const char* path, const String& cmdline) {
+    if (luaRunning) return false;
     luaRunning = true;
 
     lua_State* L = luaCreateState();
     if (!L) {
         luaRunning = false;
-        return;
+        return false;
     }
 
     lua_newtable(L);
     lua_pushstring(L, path);
     lua_rawseti(L, -2, 0);
+
+    if (!strcmp(path, "/init.lua")) {
+        lua_register(L, "c3_troops_watch", [](lua_State* state) -> int {
+            auto seconds = luaL_checkinteger(state, 1);
+            if (seconds >= 30 && seconds <= 600) Troops::configure(seconds);
+            return 0;
+        });
+    }
 
     int argIdx = 1;
     int pos = 0;
@@ -629,7 +649,7 @@ void runLuaScriptArgs(const char* path, const String& cmdline) {
     }
     lua_setglobal(L, "arg");
 
-    char fixedPath[128];
+    char fixedPath[128]{};
     if (path[0] != '/')
         snprintf(fixedPath, sizeof(fixedPath), "/%s", path);
     else
@@ -640,20 +660,28 @@ void runLuaScriptArgs(const char* path, const String& cmdline) {
         Serial.printf("[DOS/LUA] Plugin not found: %s\n", fixedPath);
         lua_close(L);
         luaRunning = false;
-        return;
+        return false;
     }
 
     size_t fileLen = file.size();
-    char* buf = new char[fileLen + 1];
-    file.readBytes(buf, fileLen);
+    char* buf = new (std::nothrow) char[fileLen + 1];
+    if (!buf || file.readBytes(buf, fileLen) != fileLen) {
+        delete[] buf;
+        lua_close(L);
+        luaRunning = false;
+        return false;
+    }
     buf[fileLen] = 0;
     file.close();
 
     int loadStatus = luaL_loadbuffer(L, buf, fileLen, fixedPath);
     delete[] buf;
 
+    bool ok = false;
     if (loadStatus == LUA_OK) {
-        if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+        if (lua_pcall(L, 0, 1, 0) == LUA_OK) {
+            ok = !lua_isboolean(L, -1) || lua_toboolean(L, -1);
+        } else {
             String err = lua_tostring(L, -1);
             Serial.printf("[DOS/LUA] Error: %s\n", err.c_str());
         }
@@ -664,4 +692,5 @@ void runLuaScriptArgs(const char* path, const String& cmdline) {
 
     lua_close(L);
     luaRunning = false;
+    return ok;
 }

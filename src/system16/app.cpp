@@ -35,6 +35,9 @@ extern void runPrismLauncher();
 extern void runCrashManager();
 extern void runC3VM();
 extern void runMind();
+extern void runTroops();
+extern void runChip8();
+extern void runOnlinePlayer();
 extern void runKeyboardEmu();
 
 extern void non_set();
@@ -75,7 +78,10 @@ extern void non_set();
     X(runPrismLauncher)    \
     X(runCrashManager)     \
     X(runC3VM)             \
-    X(runMind)
+    X(runMind)             \
+    X(runTroops)           \
+    X(runChip8)            \
+    X(runOnlinePlayer)
 
 #define X(name) {#name, name, 0, 20 * 1024, true},
 AppDesc appTable[] = {APP_LIST};

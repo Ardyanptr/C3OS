@@ -1,4 +1,5 @@
 #include "service.h"
+#include "system16/DeskTasks.h"
 
 #include <string.h>
 #include <atomic>
@@ -54,8 +55,8 @@ static void serviceTaskWrapper(void* param) {
     Service* svc = (Service*)param;
     const char* svcName = svc->name;
 
-    for (;;) {
-        if (svc->stopRequest) break;
+    for (DeskWorker worker(&svc->stopRequest, svc->priority != ServicePriority::PRIO_CRITICAL);
+         !svc->stopRequest;) {
 
         // Heartbeat check: Jika tidak update dalam 30 detik, anggap hang
         if (millis() - svc->lastHeartbeat > 30000) {

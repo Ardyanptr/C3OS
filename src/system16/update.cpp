@@ -1,686 +1,530 @@
 #include "update.h"
 
-#include <ArduinoJson.h>
-#include <HTTPClient.h>
 #include <LittleFS.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
-#include <WiFiManager.h>
+#include <esp_http_client.h>
 #include <esp_task_wdt.h>
-#include <mbedtls/md.h>
+#include "security/FileDigest.h"
 
-#include "icons/icon.h"
+#include <ctime>
+#include <memory>
 
-// Constants
-
-static const char* MANIFEST_URL =
-    "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/cfg/update.json";
-
-static const char* LOCAL_CFG = "/cfg/update.json";
-static const char* PENDING_FILE = "/cfg/pending_update.json";
-static const char* TMP_DIR = "/tmp";
-
-static const uint32_t HTTP_TIMEOUT_MS = 15000;
-static const uint32_t WIFI_PORTAL_TIMEOUT = 30;
-static const size_t CHUNK_SIZE = 512;
-
-// Static state
-// OneButton only accepts plain void(*)() — no lambda captures.
-// We store everything we need in module-level statics instead.
-
-static bool updater_Running = false;
-static String s_remoteVer = "";
-static DynamicJsonDocument s_remoteDoc(4096);
-
-// Semver
-
-struct SemVer {
-    int major, minor, patch;
-};
-
-static SemVer parseSemVer(const String& s) {
-    SemVer v = {0, 0, 0};
-    sscanf(s.c_str(), "%d.%d.%d", &v.major, &v.minor, &v.patch);
-    return v;
+#include "UpdatePlan.h"
+#include "UpdateProgress.h"
+#include "component/regis.h"
+#include "config/config.h"
+extern "C" {
+#include <lauxlib.h>
+#include <lua.h>
+esp_err_t esp_crt_bundle_attach(void*);
 }
-static bool semverNewer(const SemVer& r, const SemVer& l) {
-    if (r.major != l.major) return r.major > l.major;
-    if (r.minor != l.minor) return r.minor > l.minor;
-    return r.patch > l.patch;
+extern void appHeartBeat();
+
+namespace {
+using namespace Publisher;
+constexpr char active[] = "/.pub/active", trial[] = "/.pub/trial", testing[] = "/.pub/testing",
+               draft[] = "/.pub/draft", ready[] = "/.pub/ready";
+namespace UI = UpdateProgress;
+constexpr uint32_t request = 0xC303AD52;
+RTC_NOINIT_ATTR uint32_t requested;
+bool inTrial = false;
+
+void screen(const char* title, const String& a, const String& b, const char* keys) {
+    display.clearBuffer();
+    display.setMaxClipWindow();
+    display.setFontMode(1);
+    display.setDrawColor(1);
+    display.drawRBox(0, 0, 128, 14, 3);
+    display.setDrawColor(0);
+    display.setFont(u8g2_font_6x10_tr);
+    display.drawStr(4, 10, title);
+    display.setDrawColor(1);
+    display.setFont(u8g2_font_5x7_tr);
+    display.drawStr(2, 25, a.c_str());
+    display.drawStr(2, 36, b.c_str());
+    display.drawHLine(2, 49, 124);
+    display.drawStr(2, 61, keys);
+    display.sendBuffer();
 }
-
-// SHA256
-
-static String sha256File(const String& path) {
+void tick(bool app = false) {
+    if (app)
+        appHeartBeat();
+    else
+        esp_task_wdt_reset();
+    delay(15);
+}
+int key(bool app = false) {
+    const int pins[] = {BUTTON_ACTION, BUTTON_OK, BUTTON_UP, BUTTON_DOWN};
+    for (int p : pins)
+        while (!digitalRead(p)) tick(app);
+    for (;;) {
+        tick(app);
+        for (int p : pins)
+            if (!digitalRead(p)) {
+                tick(app);
+                if (!digitalRead(p)) {
+                    while (!digitalRead(p)) tick(app);
+                    return p;
+                }
+            }
+    }
+}
+bool confirm(bool app = false) {
+    for (;;) {
+        int k = key(app);
+        if (k == BUTTON_OK || k == BUTTON_ACTION) return k == BUTTON_OK;
+    }
+}
+bool digest(const char* path, char* out) {
+    return C3Integrity::fileDigest(path, out, [] {
+        esp_task_wdt_reset();
+        return true;
+    });
+}
+struct Storage {
+    bool exists(const char* p) { return LittleFS.exists(p); }
+    bool remove(const char* p) { return LittleFS.remove(p); }
+    bool rename(const char* p, const char* q) { return LittleFS.rename(p, q); }
+    bool matches(const char* p, const char* expected) {
+        if (!*expected) return !exists(p);
+        char actual[65];
+        return digest(p, actual) && !strcmp(actual, expected);
+    }
+} disk;
+bool writeBytes(const char* path, const void* data, size_t n) {
+    File f = LittleFS.open(path, "w");
+    return f && f.write(static_cast<const uint8_t*>(data), n) == n;
+}
+bool checksum(const Journal& j, uint8_t* out) {
+    return !mbedtls_sha256_ret(reinterpret_cast<const uint8_t*>(&j), offsetof(Journal, checksum),
+                               out, 0);
+}
+bool readJournal(const char* path, Journal& j) {
     File f = LittleFS.open(path, "r");
-    if (!f) return "";
-
-    mbedtls_md_context_t ctx;
-    mbedtls_md_init(&ctx);
-    mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
-    mbedtls_md_starts(&ctx);
-
-    uint8_t buf[CHUNK_SIZE];
-    while (f.available()) {
-        size_t n = f.read(buf, sizeof(buf));
-        mbedtls_md_update(&ctx, buf, n);
-        esp_task_wdt_reset();
-    }
-    f.close();
-
-    uint8_t hash[32];
-    mbedtls_md_finish(&ctx, hash);
-    mbedtls_md_free(&ctx);
-
-    String hex;
-    hex.reserve(64);
-    for (int i = 0; i < 32; i++) {
-        char b[3];
-        snprintf(b, sizeof(b), "%02x", hash[i]);
-        hex += b;
-    }
-    return hex;
+    uint8_t sum[32];
+    return f && f.size() == sizeof(j) &&
+           f.read(reinterpret_cast<uint8_t*>(&j), sizeof(j)) == sizeof(j) && checksum(j, sum) &&
+           !memcmp(sum, j.checksum, 32) && j.sane();
 }
-
-// FS helpers
-
-static void ensureTmpDir() {
-    if (!LittleFS.exists(TMP_DIR)) LittleFS.mkdir(TMP_DIR);
-}
-
-static bool commitStaging(const String& staging, const String& final_) {
-    if (LittleFS.exists(final_)) LittleFS.remove(final_);
-    return LittleFS.rename(staging, final_);
-}
-
-// Download → staging
-// - WDT reset every chunk
-// - hard timeout guard (no data for N ms = abort)
-// - optional progress callback(bytesWritten, contentLength)
-
-static const uint32_t STALL_TIMEOUT_MS = 8000;  // abort if no data for 8s
-
-static int32_t downloadToStaging(WiFiClientSecure& client, const String& url,
-                                 const String& stagingPath, size_t maxBytes = 256 * 1024,
-                                 void (*onProgress)(int32_t, int32_t) = nullptr) {
-    HTTPClient http;
-    http.setTimeout(HTTP_TIMEOUT_MS);
-    http.setReuse(false);
-
-    if (!http.begin(client, url)) {
-        Serial.println("[DL] begin failed");
-        return -1;
-    }
-
-    int code = http.GET();
-    if (code != HTTP_CODE_OK) {
-        Serial.printf("[DL] HTTP %d\n", code);
-        http.end();
-        return -1;
-    }
-
-    int32_t contentLen = http.getSize();  // -1 if chunked, that's fine
-
-    File f = LittleFS.open(stagingPath, "w");
-    if (!f) {
-        Serial.println("[DL] cannot open staging");
-        http.end();
-        return -1;
-    }
-
-    WiFiClient* stream = http.getStreamPtr();
-    uint8_t buf[CHUNK_SIZE];
-    int32_t total = 0;
-    uint32_t lastData = millis();
-
-    while (true) {
-        // stall guard — no data for STALL_TIMEOUT_MS → abort
-        if (millis() - lastData > STALL_TIMEOUT_MS) {
-            Serial.println("[DL] stall timeout");
-            f.close();
-            http.end();
-            LittleFS.remove(stagingPath);
-            return -1;
+void cleanup() {
+    if (!disk.exists("/.pub")) return;
+    for (unsigned i = 0; i <= capacity; i++)
+        for (char prefix : {'b', 'n'}) {
+            char p[24];
+            snprintf(p, sizeof(p), "/.pub/%c%u", prefix, i);
+            if (disk.exists(p)) disk.remove(p);
         }
+    if (disk.exists(draft)) disk.remove(draft);
+    LittleFS.rmdir("/.pub");
+}
+bool rollback(const char* marker) {
+    screen("C3 / RECOVERY", "Restoring backups", "Keep power connected", "Please wait...");
+    std::unique_ptr<Journal> j(new (std::nothrow) Journal);
+    if (!j || !readJournal(marker, *j) || !transfer(disk, *j, true) || !disk.remove(marker))
+        return false;
+    cleanup();
+    screen("C3 / RESTORED", "Update rolled back", "Backups restored", "Continuing boot...");
+    delay(1400);
+    return true;
+}
 
-        // done condition
-        if (!http.connected() && !stream->available()) break;
-        if (contentLen > 0 && total >= contentLen) break;
-
-        size_t avail = stream->available();
-        if (!avail) {
-            // yield to RTOS + reset WDT while waiting
+struct Reader {
+    File f;
+    char chunk[384];
+};
+bool syntax(const char* path) {
+    Reader r{LittleFS.open(path, "r")};
+    if (!r.f) return false;
+    lua_State* L = luaL_newstate();
+    if (!L) return false;
+    int status = lua_load(
+        L,
+        [](lua_State*, void* ctx, size_t* n) -> const char* {
+            auto& r = *static_cast<Reader*>(ctx);
             esp_task_wdt_reset();
-            vTaskDelay(5 / portTICK_PERIOD_MS);
-            continue;
-        }
-
-        size_t toRead = min(avail, sizeof(buf));
-        size_t n = stream->readBytes(buf, toRead);
-        if (!n) break;
-
-        f.write(buf, n);
-        total += (int32_t)n;
-        lastData = millis();
-
-        // WDT reset every chunk — critical
-        esp_task_wdt_reset();
-
-        // size guard
-        if ((size_t)total > maxBytes) {
-            Serial.println("[DL] file too large");
-            f.close();
-            http.end();
-            LittleFS.remove(stagingPath);
-            return -1;
-        }
-
-        // live progress callback
-        if (onProgress) onProgress(total, contentLen);
-    }
-
-    f.close();
-    http.end();
-
-    if (!total) {
-        LittleFS.remove(stagingPath);
-        return -1;
-    }
-
-    Serial.printf("[DL] done: %d bytes -> %s\n", total, stagingPath.c_str());
-    return total;
+            *n = r.f.read(reinterpret_cast<uint8_t*>(r.chunk), sizeof(r.chunk));
+            return *n <= sizeof(r.chunk) ? r.chunk : nullptr;
+        },
+        &r, path, "t");
+    lua_close(L);
+    return status == LUA_OK && r.f.position() == r.f.size();
 }
 
-// UI helpers — modern, centred, no ornaments
-
-static void uiRule(uint8_t y) { display.drawHLine(16, y, 96); }
-
-static void uiStatus(const char* title, const char* sub = nullptr) {
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-    display.setFont(u8g2_font_helvB08_tr);
-    display.drawStr((128 - display.getStrWidth(title)) / 2, 26, title);
-    if (sub) {
-        display.setFont(u8g2_font_4x6_tr);
-        display.drawStr((128 - display.getStrWidth(sub)) / 2, 38, sub);
-    }
-    uiRule(45);
-    display.sendBuffer();
-}
-
-// step/total = file index, bytesNow/bytesTotal = live byte progress within file
-static void uiStageProgress(const char* filename, uint8_t step, uint8_t total, int32_t bytesNow = 0,
-                            int32_t bytesTotal = -1) {
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-
-    display.setFont(u8g2_font_4x6_tr);
-    char buf[28];
-    snprintf(buf, sizeof(buf), "STAGING  %d / %d", step + 1, total);
-    display.drawStr((128 - display.getStrWidth(buf)) / 2, 10, buf);
-    uiRule(14);
-
-    char fname[22];
-    strncpy(fname, filename, 21);
-    fname[21] = '\0';
-    display.drawStr(8, 24, fname);
-
-    // byte-level bar
-    const uint8_t BX = 8, BY = 33, BW = 112;
-    display.drawHLine(BX, BY, BW);
-
-    uint8_t fillW = 0;
-    if (bytesTotal > 0) {
-        fillW = (uint8_t)((float)bytesNow / bytesTotal * BW);
-    } else if (bytesNow > 0) {
-        // chunked transfer — bounce fill so it doesn't look frozen
-        fillW = (uint8_t)((bytesNow / 512) % (BW + 1));
-    }
-    if (fillW > BW) fillW = BW;
-    display.drawBox(BX, BY, fillW, 2);
-
-    // byte counter
-    if (bytesNow > 0) {
-        if (bytesTotal > 0)
-            snprintf(buf, sizeof(buf), "%ld / %ld B", (long)bytesNow, (long)bytesTotal);
-        else
-            snprintf(buf, sizeof(buf), "%ld B recv", (long)bytesNow);
-        display.drawStr((128 - display.getStrWidth(buf)) / 2, 46, buf);
-    }
-
-    // file-level dot row
-    uint8_t dotN = total > 8 ? 8 : total;
-    uint8_t startX = (128 - dotN * 8) / 2;
-    for (uint8_t d = 0; d < dotN; d++) {
-        uint8_t dx = startX + d * 8;
-        if (d < step)
-            display.drawBox(dx, 57, 4, 2);
-        else if (d == step)
-            display.drawFrame(dx, 57, 4, 2);
-    }
-
-    display.sendBuffer();
-}
-
-static void uiError(const char* msg) {
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-
-    display.setFont(u8g2_font_helvB08_tr);
-    const char* t = "UPDATE FAILED";
-    display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
-    uiRule(18);
-
-    display.setFont(u8g2_font_4x6_tr);
-    display.drawStr((128 - display.getStrWidth(msg)) / 2, 30, msg);
-    const char* n = "No changes applied.";
-    display.drawStr((128 - display.getStrWidth(n)) / 2, 40, n);
-    uiRule(46);
-
-    display.drawRFrame(44, 52, 40, 10, 2);
-    const char* ok = "OK";
-    display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
-    display.sendBuffer();
-
-    btnOK.attachClick([]() { updater_Running = false; });
-    btnOK.attachLongPressStart(nullptr);
-}
-
-static void uiWiFiError() {
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-
-    display.setFont(u8g2_font_helvB08_tr);
-    const char* t = "NO CONNECTION";
-    display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
-    uiRule(18);
-
-    display.setFont(u8g2_font_4x6_tr);
-    const char* l1 = "Could not reach server.";
-    const char* l2 = "Check WiFi, try again.";
-    display.drawStr((128 - display.getStrWidth(l1)) / 2, 30, l1);
-    display.drawStr((128 - display.getStrWidth(l2)) / 2, 40, l2);
-    uiRule(46);
-
-    display.drawRFrame(44, 52, 40, 10, 2);
-    const char* ok = "OK";
-    display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
-    display.sendBuffer();
-
-    btnOK.attachClick([]() { updater_Running = false; });
-    btnOK.attachLongPressStart(nullptr);
-}
-
-// Circular spinner + dot progress — used during boot apply
-
-static void uiDrawSpinner(uint8_t angle) {
-    const int8_t CX = 64, CY = 32, R = 10;
-    const float STEP = 6.2832f / 8.0f;
-    for (uint8_t i = 0; i < 8; i++) {
-        float a = i * STEP;
-        int8_t x = CX + (int8_t)(cosf(a) * R);
-        int8_t y = CY + (int8_t)(sinf(a) * R);
-        uint8_t slot = (i + angle) % 8;
-        if (slot == 0) {
-            // head — 2x2 bright
-            display.drawBox(x, y, 2, 2);
-        } else if (slot < 4) {
-            // tail — single pixel
-            display.drawPixel(x, y);
-        }
-        // slot 4-7: invisible gap
-    }
-}
-
-static void uiApplyScreen(uint8_t step, uint8_t total, uint8_t spinAngle) {
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-
-    uiDrawSpinner(spinAngle);
-
-    display.setFont(u8g2_font_4x6_tr);
-    const char* label = (step >= total) ? "Done" : "Applying update...";
-    display.drawStr((128 - display.getStrWidth(label)) / 2, 52, label);
-
-    // dot row — 5 dots centred
-    const uint8_t DOT_N = 5;
-    uint8_t lit = (total > 0) ? (uint8_t)((float)step / total * DOT_N + 0.5f) : 0;
-    for (uint8_t d = 0; d < DOT_N; d++) {
-        uint8_t dx = 49 + d * 8;
-        if (d < lit)
-            display.drawBox(dx, 58, 4, 2);
-        else
-            display.drawFrame(dx, 58, 4, 2);
-    }
-
-    display.sendBuffer();
-}
-
-// Stage all files
-
-// module-level context for progress callback (no lambda capture needed)
-static const char* s_progressFilename = "";
-static uint8_t s_progressStep = 0;
-static uint8_t s_progressTotal = 0;
-
-static void onDownloadProgress(int32_t now, int32_t total) {
-    uiStageProgress(s_progressFilename, s_progressStep, s_progressTotal, now, total);
-    // WDT reset inside callback so even slow UI draws don't starve it
+const char* failure = "Download failed";
+bool cancelled() {
     esp_task_wdt_reset();
+    delay(1);
+    if (digitalRead(BUTTON_ACTION)) return false;
+    failure = "Cancelled";
+    return true;
 }
-
-static bool stageAllFiles(WiFiClientSecure& client, JsonArray& fileList, uint8_t total) {
-    ensureTmpDir();
-    uint8_t idx = 0;
-
-    for (JsonObject item : fileList) {
-        const char* lp = item["local_path"] | "";
-        const char* url = item["url"] | "";
-        const char* sha = item["sha256"] | "";
-
-        if (!strlen(lp) || !strlen(url)) {
-            idx++;
-            continue;
-        }
-
-        String sp = String(TMP_DIR) + "/upd_" + idx;
-
-        // set context for static callback
-        s_progressFilename = lp;
-        s_progressStep = idx;
-        s_progressTotal = total;
-
-        // draw initial state before bytes arrive
-        uiStageProgress(lp, idx, total, 0, -1);
+// HTTPS only. All URLs are either built in or checked against the pinned commit.
+bool fetch(const char* url, size_t limit, String* text, File* file = nullptr, size_t prior = 0,
+           size_t bytes = 0) {
+    failure = "HTTPS failed";
+    esp_http_client_config_t cfg{};
+    cfg.url = url;
+    cfg.disable_auto_redirect = true;
+    cfg.crt_bundle_attach = esp_crt_bundle_attach;
+    cfg.timeout_ms = 3500;
+    esp_http_client_handle_t h = esp_http_client_init(&cfg);
+    if (!h) return false;
+    uint32_t start = millis();
+    int length = -1;
+    bool ok = !cancelled() && esp_http_client_open(h, 0) == ESP_OK;
+    if (ok) {
         esp_task_wdt_reset();
-
-        if (downloadToStaging(client, url, sp, 256 * 1024, onDownloadProgress) < 0) {
-            uiError("Download failed.");
-            for (uint8_t j = 0; j <= idx; j++) LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
+        length = esp_http_client_fetch_headers(h);
+        int status = esp_http_client_get_status_code(h);
+        Serial.printf("[Update] HTTP %d, %lld bytes\n", status, (long long)length);
+        ok = status == 200 && length >= 0 && length <= limit;
+        if (!ok) failure = "HTTP or size error";
+    }
+    size_t total = 0;
+    // A short response can already be buffered by fetch_headers. Drain it
+    // even when the HTTP parser has received the complete message.
+    while (ok && (!length || total < size_t(length))) {
+        if (millis() - start > 45000) {
+            failure = "Download timed out";
+            ok = false;
+            break;
+        }
+        if (cancelled()) {
+            ok = false;
+            break;
+        }
+        char buf[512];
+        int n = esp_http_client_read(h, buf, sizeof(buf));
+        if (n == 0 && esp_http_client_is_complete_data_received(h)) break;
+        if (n <= 0 || total + n > limit) {
+            ok = false;
+            break;
+        }
+        total += n;
+        if (text)
+            ok = !memchr(buf, 0, n) && text->concat(buf, n);
+        else
+            ok = file && file->write(reinterpret_cast<uint8_t*>(buf), n) == size_t(n);
+        if (ok && file && bytes)
+            UI::set(UI::Download, std::min<size_t>(29, 30 * (prior + total) / bytes));
+    }
+    ok = ok && (!length || total == size_t(length)) && esp_http_client_is_complete_data_received(h);
+    esp_http_client_cleanup(h);
+    return ok && total && (text || total == limit);
+}
+bool connectNetwork() {
+    screen("C3 / NETWORK", "Saved Wi-Fi", "Connecting...", "ACT  Cancel");
+    WiFi.mode(WIFI_STA);
+    String ssid, pass;
+    if (loadWiFi(ssid, pass) && ssid.length())
+        WiFi.begin(ssid.c_str(), pass.c_str());
+    else
+        WiFi.begin();
+    uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED) {
+        if (cancelled()) return false;
+        if (millis() - start > 20000) {
+            failure = "Check saved Wi-Fi";
             return false;
         }
-
-        // verify hash
-        if (strlen(sha) == 64) {
-            uiStatus("Verifying...", lp);
-            esp_task_wdt_reset();
-            if (!sha256File(sp).equalsIgnoreCase(sha)) {
-                uiError("Hash mismatch!");
-                for (uint8_t j = 0; j <= idx; j++) LittleFS.remove(String(TMP_DIR) + "/upd_" + j);
-                return false;
-            }
+        delay(40);
+    }
+    screen("C3 / NETWORK", "Wi-Fi connected", "Syncing clock", "ACT  Cancel");
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
+    start = millis();
+    while (time(nullptr) < 1704067200) {
+        if (cancelled()) return false;
+        if (millis() - start > 15000) {
+            failure = "Clock sync failed";
+            return false;
         }
-
-        idx++;
-        esp_task_wdt_reset();
+        delay(50);
     }
     return true;
 }
 
-// Write pending manifest
-
-static bool writePendingManifest(JsonArray& fileList) {
-    DynamicJsonDocument pending(4096);
-    JsonArray arr = pending.createNestedArray("files");
-
-    uint8_t idx = 0;
-    for (JsonObject item : fileList) {
-        const char* lp = item["local_path"] | "";
-        if (!strlen(lp)) {
-            idx++;
-            continue;
-        }
-        JsonObject e = arr.createNestedObject();
-        e["staging"] = String(TMP_DIR) + "/upd_" + idx;
-        e["final"] = lp;
-        idx++;
+// LittleFS rename does not create intermediate directories.
+bool ensureParents(const char* target) {
+    char path[96];
+    strcpy(path, target);
+    for (char* p = path + 1; *p; ++p) {
+        if (*p != '/') continue;
+        *p = 0;
+        if (!disk.exists(path) && !LittleFS.mkdir(path)) return false;
+        *p = '/';
     }
-    if (s_remoteDoc.containsKey("updates_config")) {
-        JsonObject e = arr.createNestedObject();
-        e["staging"] = String(TMP_DIR) + "/upd_cfg";
-        e["final"] = LOCAL_CFG;
-    }
-
-    File f = LittleFS.open(PENDING_FILE, "w");
-    if (!f) return false;
-    serializeJson(pending, f);
-    f.close();
     return true;
 }
 
-// Install callback — plain function, reads from statics
-
-static void onInstallPressed() {
-    uiStatus("Staging...", "Do not power off");
-    esp_task_wdt_reset();
-
-    WiFiClientSecure sc;
-    sc.setInsecure();
-
-    JsonArray fileList = s_remoteDoc["updates_file"].as<JsonArray>();
-    uint8_t total = 0;
-    for (auto _ : fileList) total++;
-
-    if (!stageAllFiles(sc, fileList, total)) return;
-
-    if (s_remoteDoc.containsKey("updates_config")) {
-        const char* cfgUrl = s_remoteDoc["updates_config"]["url"] | "";
-        if (strlen(cfgUrl)) {
-            uiStatus("Staging config...");
-            if (downloadToStaging(sc, cfgUrl, String(TMP_DIR) + "/upd_cfg", 8192) < 0) {
-                uiError("Config download failed.");
-                return;
-            }
-        }
-    }
-
-    if (!writePendingManifest(fileList)) {
-        uiError("Cannot write pending file.");
-        return;
-    }
-
-    // Success — reboot prompt
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-
-    display.setFont(u8g2_font_helvB08_tr);
-    const char* title = "READY TO INSTALL";
-    display.drawStr((128 - display.getStrWidth(title)) / 2, 12, title);
-    uiRule(16);
-
-    display.setFont(u8g2_font_4x6_tr);
-    String vl = "v" + s_remoteVer + " staged";
-    display.drawStr((128 - display.getStrWidth(vl.c_str())) / 2, 28, vl.c_str());
-    const char* note = "Will apply on next boot.";
-    display.drawStr((128 - display.getStrWidth(note)) / 2, 38, note);
-    uiRule(44);
-
-    display.drawRFrame(4, 52, 56, 10, 2);
-    display.drawRFrame(68, 52, 56, 10, 2);
-    const char* rb = "Reboot Now";
-    const char* lt = "Later";
-    display.drawStr(4 + (56 - display.getStrWidth(rb)) / 2, 60, rb);
-    display.drawStr(68 + (56 - display.getStrWidth(lt)) / 2, 60, lt);
-    display.sendBuffer();
-
-    btnOK.attachClick([]() { esp_restart(); });
-    btnOK.attachLongPressStart([]() { updater_Running = false; });
-}
-
-// Homepage
-
-static void updateHomepage() {
-    uiStatus("Checking...");
-
-    String localVer = "0.0.0";
+bool prepare() {
+    JsonDocument m;
+    String local, body;
     {
-        File lf = LittleFS.open(LOCAL_CFG, "r");
-        if (lf) {
-            StaticJsonDocument<256> ld;
-            if (!deserializeJson(ld, lf)) localVer = ld["ver"] | "0.0.0";
-            lf.close();
+        File f = LittleFS.open(config, "r");
+        JsonDocument old;
+        if (!f || f.size() > maxManifest || deserializeJson(old, f)) {
+            failure = "Invalid local config";
+            return false;
         }
+        local = field(old["ver"]);
     }
-
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setTimeout(HTTP_TIMEOUT_MS);
-    http.begin(client, MANIFEST_URL);
-
-    if (http.GET() != HTTP_CODE_OK) {
-        http.end();
-        uiWiFiError();
-        return;
+    if (!disk.exists("/cfg/user_prefs.lua")) {
+        failure = "Missing user_prefs.lua";
+        return false;
     }
-
-    s_remoteDoc.clear();
-    if (deserializeJson(s_remoteDoc, http.getStream())) {
-        http.end();
-        uiError("Bad manifest.");
-        return;
+    if (!connectNetwork()) return false;
+    screen("C3 / PUBLISHER", String("Local  ") + local, "Checking GitHub...", "ACT  Cancel");
+    if (!fetch((String(raw) + channel).c_str(), maxManifest, &body)) return false;
+    failure = "Invalid manifest";
+    if (deserializeJson(m, body)) return false;
+    if (!m["commit"].is<const char*>()) {
+        failure = "No Publisher release";
+        return false;
     }
-    http.end();
-
-    s_remoteVer = s_remoteDoc["ver"] | "0.0.0";
-
-    if (!semverNewer(parseSemVer(s_remoteVer), parseSemVer(localVer))) {
-        display.clearBuffer();
-        display.setFontMode(1);
-        display.setBitmapMode(1);
-        display.setFont(u8g2_font_helvB08_tr);
-        const char* t = "UP TO DATE";
-        display.drawStr((128 - display.getStrWidth(t)) / 2, 14, t);
-        uiRule(18);
-        display.setFont(u8g2_font_4x6_tr);
-        String cv = "v" + localVer;
-        display.drawStr((128 - display.getStrWidth(cv.c_str())) / 2, 30, cv.c_str());
-        const char* n = "No action needed.";
-        display.drawStr((128 - display.getStrWidth(n)) / 2, 40, n);
-        uiRule(46);
-        display.drawRFrame(44, 52, 40, 10, 2);
-        const char* ok = "OK";
-        display.drawStr(44 + (40 - display.getStrWidth(ok)) / 2, 60, ok);
-        display.sendBuffer();
-        btnOK.attachClick([]() { updater_Running = false; });
-        btnOK.attachLongPressStart(nullptr);
-        return;
+    if (!valid(m.as<JsonVariantConst>())) return false;
+    const char* next = field(m["ver"]);
+    int order = compare(next, local.c_str());
+    if (order < 0) {
+        failure = order == -1 ? "Older release" : "Version mismatch";
+        return false;
     }
-
-    // Update available
-    display.clearBuffer();
-    display.setFontMode(1);
-    display.setBitmapMode(1);
-    display.setFont(u8g2_font_helvB08_tr);
-    const char* t = "UPDATE AVAILABLE";
-    display.drawStr((128 - display.getStrWidth(t)) / 2, 12, t);
-    uiRule(16);
-    display.setFont(u8g2_font_4x6_tr);
-    String nv = "New     v" + s_remoteVer;
-    String ov = "Current v" + localVer;
-    display.drawStr((128 - display.getStrWidth(nv.c_str())) / 2, 26, nv.c_str());
-    display.drawStr((128 - display.getStrWidth(ov.c_str())) / 2, 35, ov.c_str());
-    const char* hint = "Hold OK to skip";
-    display.drawStr((128 - display.getStrWidth(hint)) / 2, 44, hint);
-    uiRule(47);
-    display.drawRFrame(4, 52, 56, 10, 2);
-    display.drawRFrame(68, 52, 56, 10, 2);
-    const char* inst = "INSTALL";
-    const char* skip = "Skip";
-    display.drawStr(4 + (56 - display.getStrWidth(inst)) / 2, 60, inst);
-    display.drawStr(68 + (56 - display.getStrWidth(skip)) / 2, 60, skip);
-    display.sendBuffer();
-
-    btnOK.attachClick(onInstallPressed);
-    btnOK.attachLongPressStart([]() { updater_Running = false; });
-}
-
-// Boot-time apply with spinner UI
-
-void applyPendingUpdate() {
-    if (!LittleFS.exists(PENDING_FILE)) return;
-
-    File f = LittleFS.open(PENDING_FILE, "r");
-    if (!f) return;
-
-    DynamicJsonDocument doc(4096);
-    if (deserializeJson(doc, f)) {
+    {
+        String meta;
+        JsonDocument info;
+        if (!fetch(field(m["updates_config"]["url"]), 768, &meta)) return false;
+        failure = "Metadata mismatch";
+        if (deserializeJson(info, meta)) return false;
+        for (auto k : {"ver", "wn", "file_updated"})
+            if (strcmp(field(info[k]), field(m[k]))) return false;
+    }
+    std::unique_ptr<Journal> plan(new (std::nothrow) Journal{});
+    if (!plan) {
+        failure = "Not enough RAM";
+        return false;
+    }
+    auto& j = *plan;
+    auto files = m["updates_file"].as<JsonArrayConst>();
+    unsigned indices[capacity], i = 0;
+    size_t bytes = 0, space = 24576 + sizeof(j) + body.length();
+    for (auto item : files) {
+        if (cancelled()) return false;
+        const char* p = field(item["local_path"]);
+        screen("C3 / CHECK", p, "Local SHA-256", "ACT  Cancel");
+        auto& e = j.entries[j.count];
+        e.oldHash[0] = 0;
+        if (disk.exists(p) && !digest(p, e.oldHash)) {
+            failure = "Local read failed";
+            return false;
+        }
+        if (strcmp(e.oldHash, field(item["sha256"]))) {
+            strcpy(e.path, p);
+            strcpy(e.newHash, field(item["sha256"]));
+            indices[j.count++] = i;
+            unsigned size = item["size"];
+            bytes += size;
+            space += ((size + 4095) / 4096 + 1) * 4096;
+        }
+        ++i;
+    }
+    if (!j.count && !order) {
+        failure = "Up to date";
+        return false;
+    }
+    if (space + LittleFS.usedBytes() > LittleFS.totalBytes()) {
+        failure = "Not enough storage";
+        return false;
+    }
+    String stats = String(j.count) + " files / " + bytes + " B";
+    unsigned page = 0;
+    String title = field(m["wn"]);
+    if (!title.length()) {
+        failure = "Not enough RAM";
+        return false;
+    }
+    unsigned pages = (title.length() + 23) / 24;
+    for (;;) {
+        if (page < pages)
+            screen(order ? "C3 / NEW RELEASE" : "C3 / REPAIR", local + " > " + next,
+                   title.substring(page * 24, page * 24 + 24), "UP/DN Detail  OK >  ACT X");
+        else {
+            auto& e = j.entries[page - pages];
+            String path = e.path;
+            screen(*e.oldHash ? "C3 / CHANGED" : "C3 / NEW", path.substring(0, 24),
+                   path.substring(24, 48), "UP/DN File    OK >  ACT X");
+        }
+        int k = key();
+        if (k == BUTTON_ACTION) {
+            failure = "Cancelled";
+            return false;
+        }
+        if (k == BUTTON_OK) break;
+        page = (page + (k == BUTTON_DOWN ? 1 : pages + j.count - 1)) % (pages + j.count);
+    }
+    screen("C3 / INSTALL?", stats, "Keep power connected", "OK Install   ACT Cancel");
+    if (!confirm()) {
+        failure = "Cancelled";
+        return false;
+    }
+    if (!disk.exists("/.pub") && !LittleFS.mkdir("/.pub")) {
+        failure = "Staging failed";
+        return false;
+    }
+    failure = "Display task failed";
+    if (!UI::start(UI::Download, 0)) return false;
+    size_t received = 0;
+    for (i = 0; i < j.count; i++) {
+        auto& e = j.entries[i];
+        auto item = files[indices[i]];
+        char path[24];
+        snprintf(path, sizeof(path), "/.pub/n%u", i);
+        File f = LittleFS.open(path, "w");
+        if (!f) {
+            failure = "Staging write failed";
+            return false;
+        }
+        unsigned size = item["size"];
+        if (!fetch(field(item["url"]), size, nullptr, &f, received, bytes)) return false;
+        received += size;
         f.close();
-        LittleFS.remove(PENDING_FILE);
-        return;
-    }
-    f.close();
-
-    JsonArray files = doc["files"].as<JsonArray>();
-    uint8_t total = 0;
-    for (auto _ : files) total++;
-
-    uint8_t step = 0, spinAngle = 0;
-
-    for (JsonObject item : files) {
-        String staging = item["staging"] | "";
-        String final_ = item["final"] | "";
-
-        uiApplyScreen(step, total, spinAngle);
-        spinAngle = (spinAngle + 1) % 8;
-
-        if (!staging.isEmpty() && !final_.isEmpty() && LittleFS.exists(staging)) {
-            int slash = final_.lastIndexOf('/');
-            if (slash > 0) {
-                String dir = final_.substring(0, slash);
-                if (!LittleFS.exists(dir)) LittleFS.mkdir(dir);
-            }
-            commitStaging(staging, final_);
+        if (!disk.matches(path, e.newHash)) {
+            failure = "SHA-256 mismatch";
+            return false;
         }
-
-        esp_task_wdt_reset();
-        step++;
-        delay(80);
+        if (!syntax(path)) {
+            failure = "Lua validation failed";
+            return false;
+        }
     }
-
-    LittleFS.remove(PENDING_FILE);
-
-    uiApplyScreen(total, total, spinAngle);
-    delay(800);
-
-    display.clearBuffer();
-    display.sendBuffer();
+    WiFi.mode(WIFI_OFF);
+    if (cancelled()) return false;
+    char path[24];
+    snprintf(path, sizeof(path), "/.pub/n%u", j.count);
+    auto& e = j.entries[j.count++];
+    strcpy(e.path, config);
+    failure = "Config staging failed";
+    if (!digest(config, e.oldHash) || !writeBytes(path, body.c_str(), body.length()) ||
+        !digest(path, e.newHash))
+        return false;
+    File readback = LittleFS.open(path);
+    if (!readback || readback.readString() != body) return false;
+    readback.close();
+    failure = "Journal failed";
+    if (!j.sane() || !checksum(j, j.checksum) || !writeBytes(draft, &j, sizeof(j)) ||
+        !readJournal(draft, j) || !disk.rename(draft, ready))
+        return false;
+    return true;
 }
 
-// Entry point
+// No live files change until the complete staged set passes a second check.
+bool install(Journal& j) {
+    failure = "Invalid staged update";
+    if (!readJournal(ready, j)) return false;
+    JsonDocument manifest;
+    for (unsigned i = 0; i < j.count; ++i) {
+        const auto& e = j.entries[i];
+        char path[24];
+        snprintf(path, sizeof(path), "/.pub/n%u", i);
+        if (!disk.matches(path, e.newHash) || !disk.matches(e.path, e.oldHash)) return false;
+        if (i + 1 == j.count) {
+            File file = LittleFS.open(path);
+            if (!file || file.size() > maxManifest || deserializeJson(manifest, file) ||
+                !valid(manifest.as<JsonVariantConst>()))
+                return false;
+        } else if (!syntax(path))
+            return false;
+        UI::set(UI::Check, 30 + 15 * (i + 1) / j.count);
+    }
+    auto files = manifest["updates_file"].as<JsonArrayConst>();
+    unsigned matched = 0;
+    for (auto item : files) {
+        for (unsigned i = 0; i + 1 < j.count; ++i) {
+            const auto& e = j.entries[i];
+            if (!strcmp(e.path, field(item["local_path"]))) {
+                if (strcmp(e.newHash, field(item["sha256"]))) return false;
+                ++matched;
+            }
+        }
+    }
+    if (matched + 1 != j.count || !disk.rename(ready, active)) return false;
+    failure = "Install failed";
+    UI::finishPhase();
+    UI::set(UI::Apply, 45);
+    for (unsigned i = 0; i < j.count; ++i)
+        if (!ensureParents(j.entries[i].path)) return false;
+    if (!transfer(disk, j, false, [](unsigned done, unsigned count) {
+            UI::set(UI::Apply, 45 + 40 * done / count);
+        }))
+        return false;
+    failure = "Verification failed";
+    unsigned done = 0;
+    UI::finishPhase();
+    UI::set(UI::Verify, 85);
+    for (auto item : files) {
+        if (!disk.matches(field(item["local_path"]), field(item["sha256"]))) return false;
+        UI::set(UI::Verify, 85 + 14 * ++done / files.size());
+    }
+    return disk.matches(config, j.entries[j.count - 1].newHash) && disk.rename(active, trial);
+}
+
+bool resumeUpdate() {
+    std::unique_ptr<Journal> j(new (std::nothrow) Journal);
+    failure = "Not enough RAM";
+    if (j && UI::start(UI::Check, 30) && install(*j)) UI::restart(100);
+    UI::stop();
+    j.reset();
+    if (disk.exists(active)) return rollback(active);
+    if (!disk.remove(ready)) return false;
+    cleanup();
+    screen("C3 / UPDATE FAILED", failure, "No files replaced", "OK / ACT  Restart");
+    key();
+    esp_restart();
+    return false;
+}
+}  // namespace
 
 void proceedUpdate() {
-    updater_Running = true;
-    btnOK.attachClick(nullptr);
-    btnOK.attachLongPressStart(nullptr);
+    screen("C3 / UPDATE", "Restart for update?", "All apps will close", "OK Continue  ACT Cancel");
+    if (!confirm(true)) return;
+    requested = request;
+    esp_restart();
+}
 
-    uiStatus("Connecting...", "Please wait");
-    esp_task_wdt_reset();
-
-    WiFiManager wm;
-    wm.setConfigPortalTimeout(WIFI_PORTAL_TIMEOUT);
-    wm.setConnectTimeout(15);
-
-    if (!wm.autoConnect("C3OS-Update", "123456789"))
-        uiWiFiError();
-    else
-        updateHomepage();
-
-    while (updater_Running) {
-        btnOK.tick();
-        vTaskDelay(10 / portTICK_PERIOD_MS);
-        esp_task_wdt_reset();
+bool C3Update::beforeBoot() {
+    bool enter = requested == request && esp_reset_reason() == ESP_RST_SW;
+    requested = 0;
+    if (!LittleFS.begin(false)) return false;
+    for (int p : {BUTTON_ACTION, BUTTON_OK, BUTTON_UP, BUTTON_DOWN}) pinMode(p, INPUT_PULLUP);
+    if (disk.exists(active) + disk.exists(trial) + disk.exists(testing) + disk.exists(ready) > 1)
+        return false;
+    if (disk.exists(ready)) return resumeUpdate();
+    if (disk.exists(active)) return rollback(active);
+    if (disk.exists(testing)) return rollback(testing);
+    if (disk.exists(trial)) {
+        std::unique_ptr<Journal> j(new (std::nothrow) Journal);
+        if (!j || !readJournal(trial, *j)) return false;
+        for (unsigned i = 0; i < j->count; i++)
+            if (!disk.matches(j->entries[i].path, j->entries[i].newHash)) return rollback(trial);
+        inTrial = true;
+        return true;
     }
-
-    btnOK.attachClick(nullptr);
-    btnOK.attachLongPressStart(nullptr);
-    s_remoteDoc.clear();
-
-    drawMenu();
+    cleanup();
+    if (!enter) return true;
+    // TLS and DNS can take longer than the default watchdog window.
+    // The updater always restarts before entering the OS.
+    esp_task_wdt_init(15, true);
+    if (prepare()) UI::restart(30);
+    UI::stop();
+    if (!disk.exists(ready)) cleanup();
+    screen("C3 / UPDATE", failure, "Return to boot menu", "OK / ACT  Restart");
+    key();
+    esp_restart();
+    return false;
+}
+bool C3Update::startTrial() { return !inTrial || disk.rename(trial, testing); }
+bool C3Update::trialPending() { return inTrial; }
+void C3Update::finishTrial(bool healthy) {
+    if (!inTrial) return;
+    if (!healthy || !disk.remove(testing)) esp_restart();
+    inTrial = false;
+    cleanup();
 }

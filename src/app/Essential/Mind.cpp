@@ -61,12 +61,12 @@ void ask(Model& model, const String& query, char* answer, char* status) {
     Tokens t;
     strcpy(status,"C3");
     if (!t.parse(query.c_str())) {
-        strcpy(answer,"Maks 8 kata, 15 huruf per kata.");
+        strcpy(answer,"Max 8 words, 15 letters per word.");
     } else if (!strcmp(t.word[0],"ajar")) {
-        strcpy(answer,memory.teach(t) ? "Fakta disimpan di RAM." :
-               "Cek format atau memori penuh. Contoh: ajar rina ayah budi");
+        strcpy(answer,memory.teach(t) ? "Fact saved in RAM." :
+               "Invalid input or memory full. Try: ajar rina ayah budi");
     } else if (!memory.answer(t,consult(model,t,status),answer,384)) {
-        strcpy(answer,"Belum tahu. Coba ajar fakta atau ubah pertanyaan.");
+        strcpy(answer,"Unknown. Teach a fact or rephrase the question.");
     }
 }
 }
@@ -83,9 +83,9 @@ void receiveMind(const char* line) {
 
 void runMind() {
     std::unique_ptr<C3Mind::Model> model(new (std::nothrow) C3Mind::Model(31));
-    char answer[384]="Coba: warna langit?   ajar rina ayah budi   siapa ayah rina?";
+    char answer[384]="Try: warna langit?   ajar rina ayah budi   siapa ayah rina?";
     char status[16]="Offline";
-    if (!model) strcpy(answer,"RAM tidak cukup.");
+    if (!model) strcpy(answer,"Not enough RAM.");
     OneButton up(BUTTON_UP,true), down(BUTTON_DOWN,true), ok(BUTTON_OK,true);
     VirtualKeyboard keyboard(&display,&up,&down,&ok);
     unsigned offset=0;
@@ -104,7 +104,7 @@ void runMind() {
             strncpy(row, answer+offset+i*21,21);
             display.drawStr(1,22+i*10,row);
         }
-        display.drawStr(1,63,"OK:Tulis   A:Keluar");
+        display.drawStr(1,63,"OK:Type    A:Exit");
         display.sendBuffer();
         bool a=!digitalRead(BUTTON_ACTION), enter=!digitalRead(BUTTON_OK);
         bool prev=!digitalRead(BUTTON_UP), next=!digitalRead(BUTTON_DOWN);

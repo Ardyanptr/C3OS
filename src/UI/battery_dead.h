@@ -17,6 +17,7 @@ inline void batteryDead() {
 
     btnOK.attachClick([]() { eme_shutdown_run(); });
 
+    btnOK.setClickTicks(400);
     btnOK.attachDoubleClick([]() {
         display.clearBuffer();
         display.setFont(u8g2_font_4x6_tr);

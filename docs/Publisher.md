@@ -21,10 +21,13 @@ di terminal. Angka menu di bawah berlaku untuk mode terminal.
   main. **Batal** pada tahap ini mempertahankan kandidat di GitHub.
 - **Lanjutkan kandidat** meminta izin mengirim ulang kandidat tersimpan
   dan memeriksa CI. Pastikan autentikasi Git sudah siap sebelum memulai.
-- Untuk USB, centang ESP8266, RP2040 atau keduanya, lalu pilih
-  **Build & review USB**. Setelah pemeriksaan, ketik USB dan klik
-  **Konfirmasi**. Ikuti instruksi kabel dalam jendela Upload-Semua.
-  Biarkan Publisher terbuka sampai proses berakhir.
+- Untuk USB, sambungkan board dan centang ESP32-C3, ESP8266, Pico, atau
+  kombinasi ketiganya. Sambungkan Pico sambil menahan BOOTSEL sampai muncul
+  drive RPI-RP2. Kosongkan kolom COM untuk deteksi otomatis. Jika kedua ESP
+  memakai adaptor serial yang mirip, isi nomor port masing-masing (misalnya
+  5 dan 7). Klik **Upload yang dicentang** untuk langsung build dan upload
+  tanpa konfirmasi. Log tampil di Publisher. Jika satu tahap gagal, proses
+  berhenti. Upload GUI ini melewati review dan riwayat snapshot CLI.
 
 ## Alur admin
 
@@ -123,7 +126,7 @@ Uji lokal setelah build PlatformIO dengan python -B tools/test_update_device.py
 dan G++ di PATH. Tes memakai manifest Publisher dan simulasi filesystem.
 Uji juga HTTPS, tombol, boot dan pemulihan di board cadangan.
 
-## Board lokal tanpa GitHub
+## Board lokal tanpa GitHub melalui CLI
 
 Pilih 5, lalu 2 untuk ESP8266, 3 untuk RP2040, atau 23 untuk keduanya.
 Review diff dan hasil build sebelum mengetik USB. Ikuti instruksi sambungan

@@ -138,6 +138,7 @@ bool Engine::begin() {
                            uint32_t started = micros();
                            if (!engine.powerState) engine.step(c);
                            uint32_t elapsed = micros() - started;
+                           if (c.view.state == State::Running) c.view.workUs += elapsed;
                            engine.metrics.lastTick = millis();
                            if (elapsed > engine.metrics.worstMicros)
                                engine.metrics.worstMicros = elapsed;
@@ -225,12 +226,14 @@ void Engine::focus(int slot, uint8_t key) {
     }
 }
 
-bool Engine::request(int i, Action a) {
+bool Engine::request(int i, Action a, const char* expected, uint32_t launched) {
     Lock guard(mutex);
     if (i < 0 || i >= MaxSlots) return false;
     Instance& c = slots[i];
     State s = c.view.state;
     if (s == State::Empty || c.command >= 0) return false;
+    if (expected && (strcmp(expected, c.view.id) || launched != c.view.launched ||
+                     (s != State::Running && s != State::Paused))) return false;
     if (a == Action::Remove) {
         if ((s != State::Stopped && s != State::Failed) || !LittleFS.remove(config(i)))
             return false;
@@ -323,7 +326,8 @@ void Engine::step(Instance& c) {
             failure(c);
             return;
         }
-        c.next = c.started = millis();
+        v.workUs = 0;
+        v.launched = c.next = c.started = millis();
         v.state = State::Running;
         c.log("Started");
         history.log((String(v.id) + " started").c_str());

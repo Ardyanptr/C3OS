@@ -373,6 +373,42 @@ def promote(release, ask=None):
     print(f"Rilis selesai: {data['ver']}")
 
 
+def upload_usb(selected):
+    """GUI upload. Pass only selected targets and resolved ports to the batch file."""
+    require(selected and set(selected) <= {"1", "2", "3"}, "Pilihan USB tidak valid")
+    root = ROOT.parent
+    require((root / "Upload-Semua.bat").is_file(), "Upload-Semua.bat tidak ditemukan")
+    choice = "".join(k for k in "123" if k in selected)
+    env = dict(os.environ, C3_PUBLISH_BOARDS=choice, C3_DIRECT_UPLOAD="1")
+    ports = {}
+    for k in choice:
+        if k == "3" or not selected[k]:
+            continue
+        port = selected[k].upper().removeprefix("COM")
+        require(re.fullmatch(r"[1-9][0-9]*", port), "Port harus berupa nomor COM, misalnya COM5")
+        ports[k] = "COM" + port
+    missing = [k for k in choice if k != "3" and k not in ports]
+    if missing:
+        pio = Path.home()/".platformio/penv/Scripts/pio.exe"
+        devices = json.loads(subprocess.check_output(
+            [str(pio) if pio.exists() else "pio", "device", "list", "--json-output"], cwd=root))
+        usb = {d["port"].upper(): d["hwid"].upper() for d in devices
+               if "VID:PID=" in (d.get("hwid") or "").upper()
+               and "VID:PID=2E8A:" not in d["hwid"].upper()
+               and d["port"].upper() not in ports.values()}
+        for k in missing:
+            matches = [p for p, hw in usb.items() if ("VID:PID=303A:" in hw) == (k == "1")]
+            if len(usb) == 1 and len(missing) == 1:
+                matches = list(usb)
+            require(len(matches) == 1, "Port USB tidak jelas. Isi nomor COM untuk ESP yang dicentang.")
+            ports[k] = matches[0]
+    require(len(set(ports.values())) == len(ports), "Kedua ESP harus memakai port berbeda")
+    for k, port in ports.items():
+        env["C3_PORT_" + k] = port
+    subprocess.run(["cmd.exe", "/d", "/c", "Upload-Semua.bat"], cwd=root, env=env,
+                   stdin=subprocess.DEVNULL, check=True)
+
+
 def boards(choice=None, ask=None, separate_console=False):
     ask = ask or input
     root = ROOT.parent

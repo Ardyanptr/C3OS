@@ -47,14 +47,14 @@ void Session::emit(const char* tag, const char* fmt, ...) {
             if ((unsigned char)*p < 32 || *p == 127) *p = '?';
         Serial.printf("[%lu.%03lus] %-7s %s\n", elapsed / 1000, elapsed % 1000, tag, msg);
     }
-    esp_task_wdt_reset();
+    if (!live) esp_task_wdt_reset();
 }
 int Session::fail(const char* msg, int status) {
     emit("ERROR", "%s", msg);
     return status;
 }
 bool Session::poll(bool action) {
-    esp_task_wdt_reset();
+    if (!live) esp_task_wdt_reset();
     delay(1);
     const unsigned long budget = readingPrompt && (args.is("wifi connect") || args.is("wifi reconnect"))
                                      ? 120000UL : args.timeout;
@@ -109,10 +109,23 @@ bool Session::allow() {
     return confirmed;
 }
 
+// A running OS owns the filesystem, services, network and hardware.
+static bool availableLive(const char* name) {
+    static const char* const allowed[] = {
+        "help", "history", "cls", "hwinfo", "cpu info", "mem", "mem info",
+        "i2c status", "sensor list", "power status", "ver", "kernel info",
+        "config list", "config get", "config validate", "ec status", "ec history",
+        "fs info", "fs check", "dir", "cd", "pwd", "stat", "type"
+    };
+    for (auto item : allowed) if (!strcmp(item, name)) return true;
+    return false;
+}
+
 static int help(Session& s, const char* prefix) {
     unsigned hits = 0;
     size_t n = strlen(prefix);
     for (const auto& c : commands) {
+        if (s.live && !availableLive(c.name)) continue;
         if (n && (strncasecmp(c.name, prefix, n) || (c.name[n] && c.name[n] != ' '))) continue;
         s.emit("HELP", "%s %s  %s%s", c.name, c.options, c.help, c.confirm ? " [YES]" : "");
         ++hits;
@@ -168,6 +181,8 @@ int Session::execute(char* line) {
     int code;
     if (error)
         code = fail(error, Usage);
+    else if (live && !availableLive(args.cmd->name))
+        code = fail("Boot RCPM only. Use help for live commands.", Unavailable);
     else if (args.has("help"))
         code = help(*this, args.cmd->name);
     else if (const char* missing = unavailable(args, resources))

@@ -15,17 +15,28 @@ SemaphoreHandle_t i2cMutex;
 
 DFRobot_VL53L0X pocket_det;
 
+static volatile int lastTemp = -10000;
+static volatile uint32_t lastTempMs;
+int deskTemperature() {
+    if (lastTemp != -10000 && millis()-lastTempMs < 12000) return lastTemp;
+    float t = temperatureRead();
+    return isfinite(t) ? int(t*10) : -10000;
+}
+
 void BA_CPUTemp(void* param) {
     temp_sensor_config_t temp_sensor = TSENS_CONFIG_DEFAULT();
     temp_sensor.dac_offset = TSENS_DAC_L2;
     temp_sensor_set_config(temp_sensor);
     temp_sensor_start();
 
-    while (true) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         float result = 0;
-        temp_sensor_read_celsius(&result);
+        if (temp_sensor_read_celsius(&result) == ESP_OK && isfinite(result)) {
+            lastTemp = int(result*10);
+            lastTempMs = millis();
+        }
 
         if (result > 60.0) {
             display.setContrast(50);
@@ -33,7 +44,8 @@ void BA_CPUTemp(void* param) {
             WiFi.mode(WIFI_STA);
         }
 
-        vTaskDelay(5000 / portTICK_PERIOD_MS);
+        for (int i=0; i<10 && !serviceStopRequested((const char*)param); ++i)
+            vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
@@ -46,7 +58,7 @@ void BA_WiFi(void* param) {
         WiFi.begin();
     }
 
-    while (true) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         if (Settings::instance->get().wifi) {
@@ -109,7 +121,7 @@ void BA_HEAP_ALLOCATOR(void* param) {
     void* blocks[numBlocks];
     memset(blocks, 0, sizeof(blocks));
 
-    for (;;) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         size_t freeHeap = ESP.getFreeHeap();
@@ -154,7 +166,7 @@ void BA_HEAP_ALLOCATOR(void* param) {
 }
 
 void BA_EME_RESTART_COMBINATION(void* param) {
-    while (true) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         if (digitalRead(BUTTON_OK) == LOW && digitalRead(BUTTON_ACTION) == LOW &&
@@ -213,7 +225,7 @@ void BA_BATTERY(void* param) {
 void BA_TIMERTICK(void* param) {
     TickType_t last = xTaskGetTickCount();
 
-    while (true) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         if (timerIsRunning) timerTick();
@@ -272,7 +284,7 @@ void BA_POCKET_DETECTION(void* param) {
 }
 
 void BA_ESP8266_CHECK(void* param) {
-    while (true) {
+    while (!serviceStopRequested((const char*)param)) {
         updateServiceHeartbeat((const char*)param);
 
         sendCommand("avr32:get-heap");
@@ -280,6 +292,7 @@ void BA_ESP8266_CHECK(void* param) {
 
         sendCommand("avr32:get-uptime");
 
-        vTaskDelay(5000 / portTICK_PERIOD_MS);
+        for (int i=0; i<10 && !serviceStopRequested((const char*)param); ++i)
+            vTaskDelay(pdMS_TO_TICKS(500));
     }
 }

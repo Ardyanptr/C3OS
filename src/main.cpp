@@ -32,6 +32,7 @@
 #include "system16/power.h"
 #include "system16/state_manager.h"
 #include "system16/update.h"
+#include "system16/security/Troops.h"
 #include "system16/security/SecurityKernel.h"
 #include "component/process_manager.h"
 #include "UI/task_manager.h"
@@ -61,6 +62,7 @@ void runCrashManager();
 static void notifyUserActivity();
 
 // Keep this order. Later files use names defined in earlier ones.
+#include "system16/Desk.h"
 #include "runtime/RuntimeState.inc"
 #include "runtime/SystemHooks.inc"
 #include "runtime/AppEntries.inc"
@@ -76,11 +78,16 @@ static void initBusAndDisplay() {
 
     eep.begin();
 
-    display.setBusClock(800000);
     // Think of the mutex as the one key to the bus. Tasks that take it get a turn to talk.
     i2cMutex = xSemaphoreCreateMutex();
 
+    // GPU2Pico: ESP32C3 drives OLED (master), RP2040 is GPU slave (0x42)
     display.begin();
+    // Shorten navigation debounce without changing long-press thresholds.
+    btnUp.setDebounceTicks(20);
+    btnDown.setDebounceTicks(20);
+    btnOK.setDebounceTicks(20);
+    btnAction.setDebounceTicks(20);
     display.setContrast(200);
     display.setFont(u8g2_font_6x10_tr);
     display.setBitmapMode(1);
@@ -101,10 +108,10 @@ static void startTaskWatchdog() {
     esp_task_wdt_reset();
 }
 
-static void runBootMenu() {
+static void runBootMenu(bool storageReady) {
     const char* flag = "/cfg/force_bootloader";
-    bool manual = LittleFS.begin(false) && LittleFS.exists(flag);
-    if (manual && !LittleFS.remove(flag)) Serial.println("[Boot] Cannot clear menu flag");
+    bool manual = !storageReady || (LittleFS.begin(false) && LittleFS.exists(flag));
+    if (storageReady && manual && !LittleFS.remove(flag)) Serial.println("[Boot] Cannot clear menu flag");
     BootloaderUI menu(&display);
     for (;;) {
         C3EC::stage(EC::Stage::BootMenu);
@@ -121,6 +128,15 @@ static void runBootMenu() {
         Serial.printf("[Boot] Target %d\n", int(target));
         switch (target) {
             case BL_BOOT_NORMAL:
+                if (!storageReady || (boot_mode == BOOT_NORMAL && !C3Update::startTrial())) {
+                    display.clearBuffer();
+                    display.setFont(u8g2_font_5x7_tr);
+                    display.drawStr(3, 24, "LittleFS / update error");
+                    display.drawStr(3, 40, "RCPM or Recovery");
+                    display.sendBuffer();
+                    delay(1800);
+                    break;
+                }
                 boot();
                 C3EC::stage(EC::Stage::Desktop);
                 Liveness::Notifications::show("C3OS Ready");
@@ -160,6 +176,7 @@ void setup() {
 
     initBusAndDisplay();
     startTaskWatchdog();
+    const bool storageReady = C3Update::beforeBoot();
 
     C3EC::begin();
     // Each stage tells the Pico how far startup got. If boot freezes, check the last stage.
@@ -171,13 +188,12 @@ void setup() {
     handle_crash_recovery(reason);
     C3EC::stage(EC::Stage::Security);
     SecurityKernel::begin();
-    runBootMenu();
+    runBootMenu(storageReady);
 }
 
 static void refreshMenuIfNeeded(unsigned long now) {
     // Button presses redraw immediately. This timer handles background updates
     constexpr unsigned long idleFrameMs = 80;
-    static unsigned long lastMenuFrame = 0;
     // Why the fuck are there two speeds? Smooth motion needs more frames btw
     // When the menu sits still, we can wait 80 ms between redraws
     const bool animating = isScrolling || menuFocusAnimating;
@@ -185,18 +201,15 @@ static void refreshMenuIfNeeded(unsigned long now) {
     // An open app owns the screen. Drawing the menu now would paint over it.
     if (!appRunning && (animating || systemUIActive) && now - lastMenuFrame >= frameInterval) {
         renderMenu(false);
-        lastMenuFrame = now;
     }
 }
 
 void loop() {
     // Each tick checks for changes. A held button needs repeated checks to become a long press.
-    btnUp.tick();
-    btnDown.tick();
-    btnOK.tick();
-    btnAction.tick();
-
-    unsigned long now = millis();
+    btnUp.tick(!digitalRead(BUTTON_UP) || deskPressed(BUTTON_UP));
+    btnDown.tick(!digitalRead(BUTTON_DOWN) || deskPressed(BUTTON_DOWN));
+    btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
+    btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
 
     timerTick();
 
@@ -216,8 +229,8 @@ void loop() {
 
     gPower.loop();
 
-    refreshMenuIfNeeded(now);
     handleLongPressScroll();
+    refreshMenuIfNeeded(millis());
 
     if (millis() - lastActive > SLEEP_TIMEOUT) {
         display.clearBuffer();

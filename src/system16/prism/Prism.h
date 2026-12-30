@@ -56,6 +56,7 @@ struct View {
     uint8_t retries = 0;
     State state = State::Empty;
     uint32_t used = 0, limit = 0, elapsed = 0;
+    uint32_t launched = 0, workUs = 0;
     Line lines[7] = {};
     uint8_t count = 0;
     char logs[8][26] = {};
@@ -113,7 +114,7 @@ class Engine {
     bool notification(char* out, size_t size);
     void power(int mode);
     int create(const String& image);
-    bool request(int slot, Action action);
+    bool request(int slot, Action action, const char* expected = nullptr, uint32_t launched = 0);
     bool snapshot(int slot, View& out);
     void focus(int slot, uint8_t key = 0);
     bool inUse(const String& id, bool volume);

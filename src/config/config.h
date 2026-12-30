@@ -32,6 +32,7 @@ class C3OSDisplay : public U8G2_SSD1315_128X64_NONAME_F_HW_I2C {
         : U8G2_SSD1315_128X64_NONAME_F_HW_I2C(rotation, reset) {}
 
     void sendBuffer();
+    void snapshot(uint8_t* out) { memcpy(out, lastFrame, sizeof(lastFrame)); }
     void sendChangedBuffer(bool forceFull = false);
     void clearBuffer();
 

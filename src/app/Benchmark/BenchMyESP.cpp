@@ -1,4 +1,6 @@
 #include "BenchMyESP.h"
+#include "system16/DeskTasks.h"
+#include "component/process_manager.h"
 #include <Arduino.h>
 #include "esp_task_wdt.h"
 #include "system16/esp826.h"
@@ -13,6 +15,11 @@
 #define CENTER_Y 0.131825904206497
 #define NUM_RENDER_TASKS 4  // Parallel render tasks (time-sliced on single core)
 
+static bool benchStopping() {
+    auto* process = ProcessManager::instance().currentProcess();
+    return process && process->state == PROC_STOPPING;
+}
+
 static bool isRunning = false;
 static bool benchMenuActive = false;
 static uint64_t totalIterations = 0;
@@ -20,6 +27,7 @@ static uint64_t totalIterations = 0;
 struct RenderResult {
     volatile uint64_t iters;
     volatile bool done;
+    bool cancelled;
 };
 
 /**
@@ -56,6 +64,7 @@ void renderC3Titan() {
     struct TaskParam {
         int yStart, yEnd, id;
         RenderResult* res;
+        Process* owner;
     };
     RenderResult results[NUM_RENDER_TASKS];
     TaskParam params[NUM_RENDER_TASKS];
@@ -64,8 +73,10 @@ void renderC3Titan() {
     for (int i = 0; i < NUM_RENDER_TASKS; i++) {
         results[i].iters = 0;
         results[i].done = false;
+        results[i].cancelled = true;
         params[i].id = i;
         params[i].res = results;
+        params[i].owner = ProcessManager::instance().currentProcess();
         params[i].yStart = 11 + i * rowsPerTask;
         params[i].yEnd = (i == NUM_RENDER_TASKS - 1) ? 64 : params[i].yStart + rowsPerTask;
     }
@@ -73,37 +84,44 @@ void renderC3Titan() {
     auto renderFunc = [](void* p) {
         TaskParam* tp = (TaskParam*)p;
         uint64_t iters = 0;
-        for (int y = tp->yStart; y < tp->yEnd; y++) {
-            esp_task_wdt_reset();
-            appHeartBeat();
-            for (int x = 0; x < 128; x++) {
-                int subPixelHits = 0;
-                for (int sy = 0; sy < SSAA; sy++) {
-                    for (int sx = 0; sx < SSAA; sx++) {
-                        double py = (y + (double)sy / SSAA - 32.0) / ZOOM_LEVEL + CENTER_Y;
-                        double px = (x + (double)sx / SSAA - 64.0) / ZOOM_LEVEL + CENTER_X;
-                        double zx = 0, zy = 0;
-                        int iter = 0;
-                        while (zx * zx + zy * zy < 4.0 && iter < MAX_ITER) {
-                            double tmp = zx * zx - zy * zy + px;
-                            zy = 2.0 * zx * zy + py;
-                            zx = tmp;
-                            iter++;
+        auto render = [&]() {
+            DeskWorker self;
+            for (int y = tp->yStart; y < tp->yEnd; y++) {
+                if (self.stop || (tp->owner && tp->owner->state == PROC_STOPPING)) return;
+                esp_task_wdt_reset();
+                appHeartBeat();
+                for (int x = 0; x < 128; x++) {
+                    int subPixelHits = 0;
+                    for (int sy = 0; sy < SSAA; sy++) {
+                        for (int sx = 0; sx < SSAA; sx++) {
+                            double py = (y + (double)sy / SSAA - 32.0) / ZOOM_LEVEL + CENTER_Y;
+                            double px = (x + (double)sx / SSAA - 64.0) / ZOOM_LEVEL + CENTER_X;
+                            double zx = 0, zy = 0;
+                            int iter = 0;
+                            while (zx * zx + zy * zy < 4.0 && iter < MAX_ITER) {
+                                double tmp = zx * zx - zy * zy + px;
+                                zy = 2.0 * zx * zy + py;
+                                zx = tmp;
+                                iter++;
+                            }
+                            iters += iter;
+                            if (iter == MAX_ITER) subPixelHits++;
                         }
-                        iters += iter;
-                        if (iter == MAX_ITER) subPixelHits++;
                     }
+                    if (subPixelHits > 0) display.drawPixel(x, y);
                 }
-                if (subPixelHits > 0) display.drawPixel(x, y);
             }
-        }
+            tp->res[tp->id].cancelled = false;
+        };
+        render();
         tp->res[tp->id].iters = iters;
         tp->res[tp->id].done = true;
         vTaskDelete(NULL);
     };
 
     for (int i = 0; i < NUM_RENDER_TASKS; i++) {
-        xTaskCreate(renderFunc, "Rdr", 4096, &params[i], 1, NULL);
+        if (xTaskCreate(renderFunc, "Rdr", 4096, &params[i], 1, NULL) != pdPASS)
+            results[i].done = true;
     }
 
     while (true) {
@@ -121,6 +139,11 @@ void renderC3Titan() {
     }
 
     for (int i = 0; i < NUM_RENDER_TASKS; i++) {
+        if (results[i].cancelled) {
+            sendCommand("avr32:bench-stop");
+            Serial.println("[TITAN] Render cancelled");
+            return;
+        }
         totalIterations += results[i].iters;
     }
 
@@ -129,6 +152,7 @@ void renderC3Titan() {
     Serial.printf("[TITAN] Total C3 Calculations: %llu iterations\n", totalIterations);
 
     sendCommand("avr32:bench-stop");
+    if (benchStopping()) return;
     uint64_t esp8266Iters = awaitBenchResult(5000);
     Serial.printf("[TITAN] ESP8266 contributed %llu iterations\n", esp8266Iters);
 
@@ -136,6 +160,7 @@ void renderC3Titan() {
     uint32_t rp2040PollStart = millis();
     bool rp2040FirstPrint = true;
     while (!RP2040Link::readBenchResult(rp2040Iters)) {
+        if (benchStopping()) return;
         if (millis() - rp2040PollStart > 10000) {
             if (rp2040FirstPrint) Serial.println("[TITAN] RP2040 timed out (10s)");
             break;
@@ -179,7 +204,7 @@ void renderC3Titan() {
 
     isRunning = true;
     btnOK.attachClick([]() { isRunning = false; });
-    while (isRunning) {
+    while (isRunning && !benchStopping()) {
         btnOK.tick();
         esp_task_wdt_reset();
         delay(10);
@@ -216,7 +241,7 @@ void runBenchMyESP() {
         drawMenu();
     });
 
-    while (benchMenuActive) {
+    while (benchMenuActive && !benchStopping()) {
         btnOK.tick();
         esp_task_wdt_reset();
         delay(10);
