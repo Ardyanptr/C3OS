@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #pragma once
 #include <Arduino.h>
 
@@ -26,7 +27,7 @@ inline void batteryDead() {
 
         vTaskDelay(1000 / portTICK_PERIOD_MS);
 
-        btStop();
+        PhoneLink::shutdown();
         WiFi.mode(WIFI_OFF);
 
         runBIOS_SAFE_MODE();

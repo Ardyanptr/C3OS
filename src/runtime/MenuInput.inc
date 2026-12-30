@@ -1,116 +1,88 @@
-// Click to shut down, double-click to restart, or hold to go back.
-void showActionGUI() {
-    // The power window borrows the buttons. Drop the old actions before assigning new ones.
-    isActionActive = true;
-    detachCallback();
+#include "UI/PhoneLink.h"
 
-    btnAction.attachClick(shutdown_now);
-    btnAction.setClickTicks(400);
-    btnAction.attachDoubleClick(restart_now);
+namespace LauncherPanels {
+using Key = PhoneLinkUI::Key;
+enum class Screen { None, Shortcuts, Power, Phone, Launch };
+static Screen screen = Screen::None, pending = Screen::None;
+static Key input = Key::None;
+static PhoneLinkUI::Panel phone;
+static int row = 0;
 
-    btnAction.attachLongPressStart([]() {
-        notifyUserActivity();
+static void close() {
+    screen = pending = Screen::None;
+    input = Key::None;
+    notifyUserActivity();
+    drawMenu();
+}
 
-        isActionActive = false;
-
-        initMenuButton();
-        drawMenu();
-    });
-
+static void drawList() {
+    const bool power = screen == Screen::Power;
+    const char* choices[] = {power ? "Shut Down" : "Tasks", power ? "Restart" : "Lock Screen", "Pico DFU"};
     display.clearBuffer();
-    DesktopUI::window(display, 6, 3, 116, 58, "Power");
+    display.setDrawColor(1);
     display.setFont(u8g2_font_5x7_tr);
-    display.drawStr(12, 25, "ACT x1   Shut Down");
-    display.drawStr(12, 38, "ACT x2   Restart");
-    display.drawStr(12, 51, "Hold ACT Back");
-    display.setFontMode(0);
-    display.sendBuffer();
-
-    // The main loop is waiting for this function to return. Keep checking buttons here
-    // or the Back action will never fire.
-    while (isActionActive) {
-        btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
-        btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
-
-        esp_task_wdt_reset();
-        vTaskDelay(10 / portTICK_PERIOD_MS);
+    display.drawStr(2, 8, power ? "Power" : "Shortcuts");
+    display.drawHLine(0, 11, 128);
+    for (int i = 0; i < (power ? 2 : 3); ++i) {
+        display.drawStr(2, 23+i*12, row == i ? ">" : " ");
+        display.drawStr(11, 23+i*12, choices[i]);
     }
+    display.drawStr(2, 63, "OK Select     ACT Back");
+    display.sendChangedBuffer();
 }
 
-// Click to enter DFU mode or double-click to lock the screen.
-void showShortcutGUI() {
-    detachCallback();
-
-    isGUIActive = true;
-    static bool tasks;
-    tasks = false;
-    btnUp.attachClick([]() {
-        tasks = true;
-        isGUIActive = false;
-    });
-
-    btnOK.attachClick([]() {
-        isGUIActive = false;
-
-        // Ask the Pico to enter firmware update mode, then show the instructions on this screen.
-        RP2040Link::sendCommand(RP2040::System::DFU);
-
-        display.clearBuffer();
-        DesktopUI::window(display, 7, 10, 114, 44, "DFU Mode");
-        display.setFont(u8g2_font_5x7_tr);
-        display.drawStr(14, 34, "Upload firmware");
-        display.drawStr(14, 44, "to proceed.");
-        display.setFontMode(0);
-        display.sendBuffer();
-
-        // Why the fuck is this loop endless? The update screen stays up until a reset.
-        // Keep feeding the watchdog while we wait.
-        while (true) {
-            esp_task_wdt_reset();
-            btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
-            btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
-
-            vTaskDelay(5);
-            yield();
+// Run only after the four OneButton ticks return. Never re-enter tick()
+// from a callback or reuse the opening button as the first menu action.
+static void update() {
+    bool opened = pending != Screen::None;
+    if (opened) {
+        screen = pending;
+        pending = Screen::None;
+        if (screen == Screen::Launch) {
+            screen = Screen::None;
+            runApp(menuIndex);
+            return;
         }
-    });
-
-    btnOK.setClickTicks(400);
-    btnOK.attachDoubleClick([]() {
-        isGUIActive = false;
-
-        display.clearBuffer();
-
-        showLockscreen(true);
-
-        initMenuButton();
-        drawMenu();
-    });
-
-    display.clearBuffer();
-    DesktopUI::window(display, 6, 6, 116, 52, "Shortcuts");
-    display.setFont(u8g2_font_6x10_tr);
-    display.drawStr(12, 31, "OK x1  DFU Mode");
-    display.drawStr(12, 43, "OK x2  Lockscreen");
-    display.drawStr(12, 55, "UP     Tasks");
-    display.setFontMode(0);
-    display.sendBuffer();
-
-    while (isGUIActive) {
-        btnUp.tick(!digitalRead(BUTTON_UP) || deskPressed(BUTTON_UP));
-        btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
-        btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
-
-        esp_task_wdt_reset();
-        vTaskDelay(10 / portTICK_PERIOD_MS);
-    }
-    if (tasks) {
+        row = 0;
+        input = Key::None;
+        longPressUpActive = longPressDownActive = false;
+        longPressScrollInterval = 150;
         detachCallback();
-        showTaskManager();
-        lastActive = millis();
+        btnUp.attachClick([](){ input = Key::Up; });
+        btnDown.attachClick([](){ input = Key::Down; });
+        btnOK.attachClick([](){ input = Key::OK; });
+        btnAction.attachClick([](){ input = Key::Back; });
+        btnAction.attachLongPressStop([](){ input = Key::Back; });
+        if (screen == Screen::Phone) phone.begin();
     }
+    if (screen == Screen::None) return;
+    const Key k = input;
+    input = Key::None;
+    if (k != Key::None || opened) notifyUserActivity();
+    if (screen == Screen::Phone) {
+        if (!phone.tick(k)) close();
+        return;
+    }
+    if (k == Key::Back) return close();
+    const int count = screen == Screen::Power ? 2 : 3;
+    if (k == Key::Up) row = (row + count - 1) % count;
+    if (k == Key::Down) row = (row + 1) % count;
+    if (k == Key::OK) {
+        detachCallback();
+        if (screen == Screen::Power) {
+            if (row == 0) shutdown_now();
+            else restart_now();
+        } else if (row == 0) showTaskManager();
+        else if (row == 1) showLockscreen(true);
+        else {
+            bool sent = RP2040Link::sendCommand(RP2040::System::DFU);
+            Liveness::Notifications::show(sent ? "Pico DFU requested" : "Pico unavailable");
+        }
+        return close();
+    }
+    if (opened || k != Key::None) drawList();
 }
-
+} // namespace LauncherPanels
 
 // Reset the sleep timer. Someone's still here.
 static void notifyUserActivity() {
@@ -155,6 +127,9 @@ void handleLongPressScroll() {
 
 // Change the menu button actions here.
 void initMenuButton() {
+    if (LauncherPanels::screen == LauncherPanels::Screen::Phone) LauncherPanels::phone.end();
+    LauncherPanels::screen = LauncherPanels::pending = LauncherPanels::Screen::None;
+    LauncherPanels::input = LauncherPanels::Key::None;
     detachCallback();
 
     btnUp.attachClick([]() {
@@ -194,28 +169,24 @@ void initMenuButton() {
 
     btnOK.attachClick([]() {
         notifyUserActivity();
-        // Run the app selected at click time. The selection can change after setup.
-        runApp(menuIndex);
+        LauncherPanels::pending = LauncherPanels::Screen::Launch;
     });
 
     btnAction.attachClick([]() {
-        notifyUserActivity();
-
-        // Wait for release so the same press doesn't trigger the overlay too.
-        while (digitalRead(BUTTON_ACTION) == LOW) {
-            delay(10);
-            esp_task_wdt_reset();
-        }
-
-        showActionGUI();
+        LauncherPanels::pending = LauncherPanels::Screen::Shortcuts;
     });
-
-    btnAction.attachLongPressStart([]() {
-        notifyUserActivity();
-
-        showShortcutGUI();
-
-        initMenuButton();
-        drawMenu();
+    // Only accept a release if the hold also began in this launcher.
+    // Apps such as Settings use long OK to exit.
+    static bool actionHeld, okHeld;
+    actionHeld = okHeld = false;
+    btnAction.attachLongPressStart([]() { actionHeld = true; });
+    btnOK.attachLongPressStart([]() { okHeld = true; });
+    btnAction.attachLongPressStop([]() {
+        if (actionHeld) LauncherPanels::pending = LauncherPanels::Screen::Phone;
+        actionHeld = false;
+    });
+    btnOK.attachLongPressStop([]() {
+        if (okHeld) LauncherPanels::pending = LauncherPanels::Screen::Power;
+        okHeld = false;
     });
 }

@@ -131,9 +131,51 @@ for i, step in ipairs(steps) do
     print(string.format("[INIT/OK] %s (%d ms)", path, elapsed))
     if elapsed < 300 then c3_sleep(300 - elapsed) end
 end
+
 sys.gc()
-local summary = string.format("%d ms / Lua %.1f KB", c3_get_uptime() - started, sys.mem())
+
+local summary = string.format("%d ms / Lua %.1f KB",
+    c3_get_uptime() - started, sys.mem())
+
 render(#steps, "Lua ready", summary)
 print("[INIT] " .. summary .. " / 0 warnings")
 c3_sleep(300)
+
+local function anniversary()
+    for frame = 0, 59 do
+        c3_cls()
+        c3_set_font(1)
+
+        for i = 1, 16 do
+            local x = (i * 37 + frame * (i % 3 - 1)) % 128
+            local y = (i * 13 + frame * (i % 2 + 1)) % 64
+
+            if y < 13 or y > 53 then
+                c3_draw_box(x, y, 2, 2)
+            end
+        end
+
+        c3_print("1st Anniversary of", 19, 19)
+
+        c3_set_font(2)
+        c3_print("C3OS!", 43, 34)
+
+        c3_set_font(1)
+        c3_print("2025 - 2026", 36, 45)
+        c3_print("One year. Still evolving.", 2, 54)
+
+        c3_draw_line(0, 63, frame * 127 // 59, 63)
+
+        c3_update()
+        c3_sleep(50)
+    end
+end
+
+local ok, err = pcall(anniversary)
+if not ok then
+    print("[INIT/WARN] Anniversary animation failed")
+end
+
+c3_cls()
+c3_update()
 return true

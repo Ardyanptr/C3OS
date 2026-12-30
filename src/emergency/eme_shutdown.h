@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #pragma once
 #include "system16/prism/Prism.h"
 #include <Arduino.h>
@@ -26,7 +27,7 @@ inline void eme_shutdown_run() {
     WiFi.mode(WIFI_OFF);
     delay(50);
 
-    btStop();
+    PhoneLink::shutdown();
     delay(50);
 
     sendCommand("avr32:deep-sleep-manual");

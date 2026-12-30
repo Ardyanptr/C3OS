@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #include "lua_l.h"
 #include "system16/security/Troops.h"
 
@@ -248,7 +249,7 @@ int l_c3_map(lua_State* L) {
 int l_c3_get_into_powersave(lua_State* L) {
     WiFi.setTxPower(WIFI_POWER_8_5dBm);
     WiFi.mode(WIFI_OFF);
-    btStop();
+    PhoneLink::shutdown();
 
     return 0;
 }
@@ -256,7 +257,8 @@ int l_c3_get_into_powersave(lua_State* L) {
 int l_c3_get_into_performance(lua_State* L) {
     WiFi.setTxPower(WIFI_POWER_19_5dBm);
     WiFi.mode(WIFI_AP_STA);
-    btStart();
+    const auto& settings = Settings::instance->get();
+    PhoneLink::enable(settings.bluetooth && !settings.superSaver);
 
     return 0;
 }

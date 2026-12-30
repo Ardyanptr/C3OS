@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #include "system16/prism/Prism.h"
 #include "power_manager.h"
 #include "component/liveness.h"
@@ -40,7 +41,7 @@ void PowerManager::setProfile(Profile profile) {
     applyWifiPolicy();
 
     if (profile == UltraSaver) {
-        btStop();
+        PhoneLink::shutdown();
         parkNonCriticalServices();
     } else if (_servicesParked) {
         resumeParkedServices();
@@ -78,6 +79,10 @@ void PowerManager::applyWifiPolicy() {
             break;
     }
 
+    // ESP-IDF requires WiFi modem sleep while Bluetooth coexistence is active.
+    // Keep at least MIN_MODEM even under the Performance profile.
+    if (PhoneLink::enabled() && ps == WIFI_PS_NONE) ps = WIFI_PS_MIN_MODEM;
+
     esp_wifi_set_ps(ps);
     WiFi.setSleep(ps != WIFI_PS_NONE);
 }
@@ -99,6 +104,7 @@ void PowerManager::resumeParkedServices() {
 }
 
 void PowerManager::setWifiSleep(bool enable) {
+    if (PhoneLink::enabled()) enable = true;
     esp_wifi_set_ps(enable ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
     WiFi.setSleep(enable);
 }
@@ -204,7 +210,7 @@ void PowerManager::deepSleep(uint64_t wake_gpio_mask, bool wake_low) {
     WiFi.mode(WIFI_OFF);
     esp_wifi_stop();
     esp_wifi_deinit();
-    btStop();
+    PhoneLink::shutdown();
 
     if (wake_gpio_mask) {
         if (wake_low) {
@@ -220,7 +226,7 @@ void PowerManager::deepSleep(uint64_t wake_gpio_mask, bool wake_low) {
 void PowerManager::acquireHighPerf() {
     if (++_perfLocks == 1) {
         cfg_pm(160, 160, false);
-        esp_wifi_set_ps(WIFI_PS_NONE);
+        esp_wifi_set_ps(PhoneLink::enabled() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
     }
 }
 

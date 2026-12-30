@@ -43,8 +43,8 @@ HTTP Server mendengarkan semua antarmuka IPv4 aktif, tanpa autentikasi atau
 TLS. Gunakan jaringan tepercaya. GET / hanya menampilkan uptime dan heap bebas.
 Stop menutup listener. Server tidak membuka access point sendiri.
 
-- **Task Manager** dibuka dari launcher dengan menahan ACTION, melepasnya,
-  lalu menekan UP di Shortcuts. OK membuka inspector container. ACTION
+- **Task Manager** dibuka dari launcher dengan menekan ACTION sekali,
+  lalu memilih Tasks dengan OK di Shortcuts. OK membuka inspector container. ACTION
   menghentikan container terpilih. Tahan ACTION untuk keluar.
 - **Shortcut** muncul di akhir launcher. Pin shortcut atau Unpin shortcut
   di inspector mengubah setelan per instance dan bertahan setelah restart.

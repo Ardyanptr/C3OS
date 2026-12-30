@@ -55,8 +55,6 @@ void boot();
 void initMenuButton();
 void updateScroll();
 void runApp(int index);
-void showShortcutGUI();
-void showActionGUI();
 void runCrashManager();
 
 static void notifyUserActivity();
@@ -229,8 +227,11 @@ void loop() {
 
     gPower.loop();
 
-    handleLongPressScroll();
-    refreshMenuIfNeeded(millis());
+    LauncherPanels::update();
+    if (LauncherPanels::screen == LauncherPanels::Screen::None) {
+        handleLongPressScroll();
+        refreshMenuIfNeeded(millis());
+    }
 
     if (millis() - lastActive > SLEEP_TIMEOUT) {
         display.clearBuffer();

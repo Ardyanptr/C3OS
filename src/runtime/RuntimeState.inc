@@ -33,7 +33,6 @@ uint8_t anrSelect = 0;
 bool appRunning = false;
 bool anrActive = false;
 bool systemUIActive = true;
-bool isActionActive = true;
 
 int currentApp = -1;
 int anrApp = -1;
@@ -75,7 +74,6 @@ int targetScrollOffset = 0;
 bool isScrolling = false;
 static bool menuFocusAnimating = false;
 static unsigned long menuFocusStart = 0;
-bool isGUIActive = true;
 
 bool menuEntranceRequested = false;
 

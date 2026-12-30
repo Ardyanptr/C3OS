@@ -63,7 +63,7 @@ class Settings {
     bool isRunning = false;
 
     const uint8_t itemHeight = 12;
-    static const uint8_t totalItems = 13;
+    static const uint8_t totalItems = 14;
 
     volatile bool flagUp = false;
     volatile bool flagDown = false;

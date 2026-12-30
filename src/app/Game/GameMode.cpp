@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #include "GameMode.h"
 
 #include <Arduino.h>
@@ -7,7 +8,7 @@ void runGameMode() {
         setCpuFrequencyMhz(160);
 
         WiFi.mode(WIFI_OFF);
-        btStop();
+        if (!PhoneLink::enabled()) btStop();
 
         display.clearBuffer();
 

@@ -1,4 +1,5 @@
 #include "system16/emulator/Chip8.h"
+#include "component/PhoneService.h"
 extern void runOnlinePlayer();
 
 static const char* launcherLabel(int index) {
@@ -69,6 +70,7 @@ static void renderMenu(bool entering) {
     }
     char notice[26];
     if (prism.notification(notice, sizeof(notice))) Liveness::Notifications::show(notice);
+    if (PhoneLink::takeToast()) Liveness::Notifications::show("Phone: new message");
     if (const char* alert = Troops::notification()) Liveness::Notifications::show(alert);
     appRunning = false;
     currentApp = -1;

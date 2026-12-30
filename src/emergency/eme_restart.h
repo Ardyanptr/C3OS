@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #pragma once
 #include <Arduino.h>
 #include <OneButton.h>
@@ -24,7 +25,7 @@ inline void show_eme_restart() {
     if (choice != DialogChoice::CONFIRM) return;
 
     stopAllService();
-    btStop();
+    PhoneLink::shutdown();
 
     WiFi.mode(WIFI_OFF);
 

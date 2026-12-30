@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #include "component/C3EC.h"
 #include "system16/prism/Prism.h"
 #include "boot.h"
@@ -340,11 +341,7 @@ void fast_boot() {
                  (unsigned)(LittleFS.totalBytes() / 1024));
     }
 
-    registerBootService("WiFiCheck", BA_WiFi, 4096);
-    registerBootService("WiFiMonitor", WiFiMonitorService, 4096);
-    registerBootService("Timer", BA_TIMERTICK, 2048);
-    registerBootService("EME_RESTART", BA_EME_RESTART_COMBINATION, 2048);
-
+    // Load settings (and start BLE) before WiFiCheck spawns WIFI_AP_STA.
     sb_push("cfg: load persistent settings");
     setting.loadSettings();
     SLEEP_TIMEOUT = Settings::instance->effectiveSleepTimeout();
@@ -352,6 +349,11 @@ void fast_boot() {
     setCpuFrequencyMhz(cpuFrequency);
     bootNote("pm: CPU %u MHz", (unsigned)cpuFrequency);
     bootNote("pm: sleep after %lu ms", (unsigned long)SLEEP_TIMEOUT);
+
+    registerBootService("WiFiCheck", BA_WiFi, 4096);
+    registerBootService("WiFiMonitor", WiFiMonitorService, 4096);
+    registerBootService("Timer", BA_TIMERTICK, 2048);
+    registerBootService("EME_RESTART", BA_EME_RESTART_COMBINATION, 2048);
 
     sb_push("uart: init ESP8266 link");
     if (esp8266TaskHandle != NULL) vTaskSuspend(esp8266TaskHandle);
@@ -490,6 +492,15 @@ void full_boot() {
     gPower.begin(PowerManager::Balanced);
     sb_push("pm: balanced profile active");
 
+    // Load settings (and start BLE) before WiFiCheck spawns WIFI_AP_STA.
+    sb_push("Applying system settings...");
+    setting.loadSettings();
+    esp_task_wdt_reset();  // Reset watchdog after loading settings
+    SLEEP_TIMEOUT = Settings::instance->effectiveSleepTimeout();
+    cpuFrequency = Settings::instance->get().cpuFrequency;
+    setCpuFrequencyMhz(cpuFrequency);
+    esp_task_wdt_reset();  // Reset watchdog after setting CPU frequency
+
     if (sysConfig.init_service) {
         sb_push("svc: registering kernel tasks...");
         registerBootService("CPUTemp", BA_CPUTemp, 2048);
@@ -500,14 +511,6 @@ void full_boot() {
         registerBootService("ESP8266 Check", BA_ESP8266_CHECK, 2048);
         sb_push("svc: service registration complete");
     }
-
-    sb_push("Applying system settings...");
-    setting.loadSettings();
-    esp_task_wdt_reset();  // Reset watchdog after loading settings
-    SLEEP_TIMEOUT = Settings::instance->effectiveSleepTimeout();
-    cpuFrequency = Settings::instance->get().cpuFrequency;
-    setCpuFrequencyMhz(cpuFrequency);
-    esp_task_wdt_reset();  // Reset watchdog after setting CPU frequency
 
     bootNote("pm: CPU %u MHz", (unsigned)cpuFrequency);
     bootNote("pm: sleep after %lu ms", (unsigned long)SLEEP_TIMEOUT);
@@ -617,7 +620,7 @@ void safe_boot() {
     {
         SB_BEGIN("WiFi stack");
         WiFi.mode(WIFI_OFF);
-        btStop();
+        PhoneLink::shutdown();
         SB_END("OFF");
         SB_NOTE("BT stopped");
     }

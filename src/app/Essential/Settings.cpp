@@ -1,5 +1,8 @@
 #include "UI/desktop.h"
 #include "Settings.h"
+#include "UI/PhoneLink.h"
+#include "component/PhoneService.h"
+#include "system16/Desk.h"
 
 #include <WiFi.h>
 #include "esp_task_wdt.h"
@@ -221,12 +224,18 @@ void Settings::apply() {
 
     if (saver) {
         WiFi.mode(WIFI_OFF);
-        btStop();
-    } else if (data.wifi) {
-        WiFi.mode(WIFI_STA);
-        WiFi.setTxPower((wifi_power_t)(data.wifiPower / 5));
+        PhoneLink::shutdown();
     } else {
-        WiFi.mode(WIFI_OFF);
+        // Start BLE before WiFi allocates its buffers during boot.
+        if (!data.wifi) WiFi.mode(WIFI_OFF);
+        PhoneLink::enable(data.bluetooth);
+        if (data.wifi) {
+            // Set modem sleep before WiFi starts; ESP-IDF requires it whenever
+            // the BLE controller is active for radio coexistence.
+            if (data.bluetooth) WiFi.setSleep(true);
+            WiFi.mode(WIFI_STA);
+            WiFi.setTxPower((wifi_power_t)(data.wifiPower / 5));
+        }
     }
 
     if (data.memFusion == 0 || data.memFusion == 3) {
@@ -263,7 +272,7 @@ void Settings::draw() {
     display.setClipWindow(2, 13, 126, 62);
     const char* labels[] = {"Bluetooth", "WiFi Status", "TX Power",   "Brightness", "Sleep",
                             "AOD Wake",  "Mem Fusion",  "CPU Freq",   "Game Mode",  "Fastboot",
-                            "Proximity", "Find My",     "Super Saver"};
+                            "Proximity", "Find My",     "Super Saver", "Phone Link"};
 
     display.setFont(u8g2_font_6x10_tr);
     for (uint8_t i = 0; i < totalItems; ++i) {
@@ -275,7 +284,7 @@ void Settings::draw() {
         display.setDrawColor(i == cursor ? 0 : 1);
         display.drawStr(7, yPos, labels[i]);
 
-        char buf[20];
+        char buf[20] = ">";
         if (i == 0)
             strcpy(buf, data.bluetooth ? "ON" : "OFF");
         else if (i == 1)
@@ -405,17 +414,40 @@ void Settings::handleInput() {
 
 void Settings::run() {
     isRunning = true;
+    PhoneLinkUI::Panel phone;
+    bool inPhone = false;
+    static bool back;
+    back = false;
+    btnAction.attachClick([]() { back = true; });
+    btnAction.attachLongPressStop([]() { back = true; });
     while (isRunning) {
         appHeartBeat();
-        btnUp.tick();
-        btnDown.tick();
-        btnOK.tick();
-        handleInput();
-        draw();
+        btnUp.tick(!digitalRead(BUTTON_UP) || deskPressed(BUTTON_UP));
+        btnDown.tick(!digitalRead(BUTTON_DOWN) || deskPressed(BUTTON_DOWN));
+        btnOK.tick(!digitalRead(BUTTON_OK) || deskPressed(BUTTON_OK));
+        btnAction.tick(!digitalRead(BUTTON_ACTION) || deskPressed(BUTTON_ACTION));
+        if (flagExit) break;
+        if (inPhone) {
+            using Key = PhoneLinkUI::Key;
+            const auto k = back ? Key::Back : flagOK ? Key::OK :
+                           flagUp ? Key::Up : flagDown ? Key::Down : Key::None;
+            flagUp = flagDown = flagOK = false;
+            inPhone = phone.tick(k);
+        } else if (flagOK && cursor == totalItems - 1 && !editing) {
+            flagOK = false;
+            inPhone = true;
+            phone.begin();
+        } else {
+            handleInput();
+        }
+        back = false;
+        if (!inPhone) draw();
 
         esp_task_wdt_reset();
         delay(10);
     }
+    phone.end();
+    isRunning = false;
     drawMenu();
 }
 

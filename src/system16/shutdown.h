@@ -1,3 +1,4 @@
+#include "component/PhoneService.h"
 #pragma once
 #include "system16/prism/Prism.h"
 #include <Arduino.h>
@@ -33,7 +34,7 @@ inline void safe_shutdown() {
 
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
-    btStop();
+    PhoneLink::shutdown();
 
     sendCommand("hold");
     sendCommand("avr32:deep-sleep-manual");
