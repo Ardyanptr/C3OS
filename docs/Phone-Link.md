@@ -1,88 +1,36 @@
-# Phone Link di C3OS
+# Phone Link on C3OS
 
-Rancangan untuk Android dan OLED 128 x 64. Phone Link punya satu halaman yang
-bisa dibuka dari Settings atau langsung dari launcher. Tidak ada entri baru di
-appTable atau daftar aplikasi launcher.
+[Home](../README.md) · [Bluetooth setup](User-Guide.md#bluetooth-and-phone-link)
 
-## Status implementasi
+Phone Link uses ESP32-C3 BLE to display selected notifications, phone and battery information, and media controls. **C3Link** is the companion app for **Android 8.0 or later**. Pairing runs on the ESP32-C3 alone.
 
-Versi 1 menggunakan [C3Link untuk Android](../../C3Link/README.md) dan
-NimBLE di ESP32-C3. Lihat README tersebut untuk pairing dan batasan.
-Riwayat hanya berlaku untuk sesi aktif. Saat terputus, isi riwayat dihapus.
-Versi ini menyimpan notifikasi sebagai entri terpisah tanpa sinkronisasi
-penghapusan. Bagian berikut mencakup target desain dan pengujian.
+## Open and pair
 
-## Navigasi
+1. Enable **Bluetooth** and turn off **Super Saver** in C3OS Settings. Open **Phone Link** from Settings or hold and release **ACTION** in the launcher.
+2. Select **Pairing & guide** with **OK**. Pairing stays open for about 90 seconds.
+3. Choose **C3OS-Link** in Android Bluetooth settings. When both screens show a code, compare them and confirm in Android and with **OK** on the OLED. **ACTION** rejects the comparison. If Android asks for a passkey, enter the one on the OLED.
+4. Open C3Link, tap **Sambungkan** (Connect), grant the nearby devices permission if prompted, choose the paired **C3OS-Link** device, then use **Kirim toast uji** (Send test toast).
+5. To switch phones, choose **Forget phone** and confirm with **OK** in C3OS. Remove the pairing in Android settings as well.
 
-| Konteks | Tombol | Hasil |
-| --- | --- | --- |
-| Launcher | OK singkat | Buka aplikasi terpilih |
-| Launcher | Tahan OK | Menu daya dengan Shut Down dan Restart |
-| Launcher | ACTION singkat | Shortcuts untuk Tasks, Lock Screen dan Pico DFU |
-| Launcher | Tahan ACTION | Phone Link |
-| Settings | Phone Link lalu OK | Halaman Phone Link yang sama |
-| Submenu | UP dan DOWN | Pindah pilihan |
-| Submenu | OK | Pilih |
-| Submenu | ACTION | Kembali satu tingkat ke layar asal |
+Use **UP/DOWN** to change the selection, **OK** to confirm, and **ACTION** to go back. A short ACTION press opens Shortcuts from the category grid and returns to the grid from an app list.
 
-Buka halaman setelah tombol pemicu dilepas. Jangan memanggil tick() dari
-callback tombol yang sama. Saat kembali, pulihkan kursor, binding dan posisi
-scroll. Shortcut hanya berlaku di launcher. Konfirmasi daya tetap berlaku.
+## Features and permissions
 
-## Halaman Phone Link
+| OLED menu | Function |
+| --- | --- |
+| Pairing & guide | Start pairing, compare codes, and see BLE diagnostics |
+| Notifications | View forwarded senders and message details when previews are permitted |
+| Phone & battery | View the connected phone model and battery state |
+| Now playing | Previous, Play/Pause, Next, or Stop, depending on the Android media session |
+| Max notifications | Limit the in-memory list to 1 through 12 entries |
+| Toast / Test toast | Toggle and test the local toast |
+| Find phone | Request vibration when enabled in C3Link |
+| Forget phone | Remove the pairing on C3OS |
 
-Baris atas memuat status sambungan dan baterai HP. Empat baris berikutnya
-memuat menu bergulir. Footer menampilkan fungsi OK dan ACTION.
+Android notification access is broad and optional. In C3Link, select individual apps to forward. Preview settings control what content is sent. C3OS keeps notifications in RAM and clears them on disconnect. The Bluetooth pairing is saved for later use. Serial debug logs can contain pairing codes. Check them before sharing.
 
-1. Pair & Guide. Panduan satu langkah per layar, status aktual, coba lagi,
-   putuskan koneksi dan lupakan perangkat.
-2. Notifications. Urutkan dari terbaru, tampilkan jumlah belum dibaca,
-   buka detail, hapus lokal atau bersihkan semua.
-3. Now Playing. Tampilkan aplikasi pemutar, judul, artis, dan status. Judul
-   panjang bergulir hanya ketika halaman terlihat. Pilih Previous, Play/Pause,
-   Next atau Stop. Nonaktifkan kontrol yang tidak tersedia. Tunggu balasan
-   sesi media Android sebelum mengubah status di OLED.
-4. Phone Info. Nama perangkat, model, versi Android, baterai dalam persen,
-   status pengisian dan waktu sinkronisasi terakhir. Tandai data kedaluwarsa
-   bila sambungan terputus. Jangan tampilkan data contoh sebagai data nyata.
-5. Preferences. Pilih batas riwayat 1 sampai 12, toast aktif atau mati,
-   pratinjau isi pesan dan mode senyap saat game. Simpan preferensi dalam
-   namespace NVS terpisah agar layout EEPROM Settings lama tetap kompatibel.
+The Android service can keep a connection while the C3Link window is closed. Android can delay the service, and reconnecting may require opening C3Link after a restart or force stop. Disabling Bluetooth, using Super Saver, or entering deep sleep can disconnect BLE.
 
-## Panduan pairing
+## Build the Android app
 
-1. Aktifkan Bluetooth di C3 dan HP. Pilih Pair new phone di C3.
-2. Buka aplikasi pendamping C3Link di Android, izinkan perangkat sekitar dan
-   pilih C3OS yang sesuai. Jika belum ditemukan, tawarkan scan ulang.
-3. Verifikasi kode pairing pada kedua perangkat. Simpan bond setelah disetujui.
-4. Beri akses notifikasi hanya bila fitur itu diinginkan. Pilih aplikasi yang
-   boleh meneruskan notifikasi. Akses media mengikuti sesi Android yang tersedia.
-5. Kirim toast uji dari HP. Tampilkan langkah penggunaan dan cara membatalkan
-   pairing. Setelah restart, hanya sambungkan ulang ke perangkat yang disetujui.
-
-## Layanan, toast dan memori
-
-- Satu layanan BLE menerima event ke antrean terbatas. Callback BLE hanya
-  menyalin data tervalidasi. UI membaca snapshot dan memanggil
-  Liveness::Notifications::show pada jalur UI seperti WiFi Power Saved.
-  Durasi bawaan tiga detik. Jangan menggambar dari task BLE.
-- Gabungkan perubahan ID notifikasi yang sama. Saat terkunci, sembunyikan
-  isi pesan. Dalam game dan Online Player, simpan tanpa menimpa layar.
-  Saat halaman aktif berganti, jangan memunculkan toast yang sudah kedaluwarsa.
-- Simpan 12 slot tetap dalam RAM, sekitar 1,7 KB untuk isi notifikasi.
-  Jika batas diperkecil, hapus entri terlama sampai sesuai batas. Hapus
-  isi sensitif saat slot dibebaskan, perangkat dilupakan atau HP diganti.
-  Hindari menyimpan isi pesan ke LittleFS, log serial dan C3Desk.
-- Putus koneksi membatalkan perintah tertunda dan membuang fragmen pesan.
-  Matikan timer, tutup koneksi dan hentikan layanan saat Bluetooth dimatikan.
-  Ukur heap bebas, blok terbesar dan stack minimum sebelum dan setelah reconnect.
-
-## Kriteria uji
-
-- Ulangi tahan ACTION, lepas dan kembali 100 kali, termasuk dari C3Desk.
-  Tidak ada loop macet, aksi ganda atau pemicu shutdown saat kembali.
-- Batalkan shutdown dan restart. Uji juga akses Tasks, Lock Screen dan DFU.
-- Periksa pairing ditolak, HP offline, izin notifikasi dicabut, pemain tanpa
-  dukungan Stop, dan perubahan sesi pemutar.
-- Uji 1.000 notifikasi, perubahan batas saat penuh dan 100 reconnect. Bandingkan
-  heap setelah stabil. Uji input saat WiFi dan Online Player aktif bersamaan.
+From a workspace containing `C3Link/`, run `python C3Link/build.py` on Windows. The script uses **JDK 17** (`JAVA_HOME`), **Android SDK Platform 35** and **Build Tools 35.0.0** (`ANDROID_HOME`), and signs the APK locally. Keep a private backup of the signing key in `.local` for future APK updates. Install C3OS firmware separately with [PlatformIO](Build.md).

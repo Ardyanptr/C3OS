@@ -1,80 +1,40 @@
-# C3OS - Embedded Operating System
+# C3OS
 
-[Recovery Command Prompt Mode (RCPM) guide and command reference](docs/RCPM.md)
+[![C3OS update checks](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml/badge.svg?branch=main)](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml)
+[![Latest commit on main](https://img.shields.io/github/last-commit/Ardyanptr/C3OS/main?style=flat-square&logo=github)](https://github.com/Ardyanptr/C3OS/commits/main/)
+[![ESP32-C3](https://img.shields.io/badge/host-ESP32--C3-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/Hardware.md)
+[![PlatformIO](https://img.shields.io/badge/build-PlatformIO-F5822A?style=flat-square&logo=platformio&logoColor=white)](docs/Build.md)
 
-![Platform](https://img.shields.io/badge/Platform-ESP32--C3%20%7C%20ESP8266-blue)
-![Language](https://img.shields.io/badge/Language-C%2B%2B%20%2F%20C-00599C)
-![Framework](https://img.shields.io/badge/Framework-Arduino-00979D)
-![Scripting](https://img.shields.io/badge/Scripting-Lua-2C2D72)
-![Status](https://img.shields.io/badge/status-Active%20Development-yellow)
+C3OS is an operating environment for microcontrollers. Its launcher, apps, and recovery tools run on a 128×64 OLED with four buttons. The **ESP32-C3** runs the main firmware on Arduino and FreeRTOS. The **Raspberry Pi Pico (RP2040)** and **ESP8266** run separate companion firmware for features that use those boards.
 
-**C3OS** is a lightweight, modular operating system environment built specifically for resource-constrained microcontrollers. The project is written entirely in C++/C using the Arduino Framework, with Lua integrated as an embedded scripting layer for user-level commands and automation. C3OS is designed around three core principles: minimal memory footprint, direct hardware access without abstraction overhead, and a consistent dual-interface experience that works identically whether the user is interacting through a physical OLED display or a remote serial terminal.
+## Start here
 
-The project currently targets two widely available and affordable development boards: the **ESP32-C3 Mini** (RISC-V based) and the **ESP8266 Wemos D1 Mini** (Tensilica Xtensa based). Despite the architectural differences between these two chip families, C3OS is structured so that the same shell logic, command parser, and storage abstraction can run on both platforms with minimal platform-specific code.
+1. [Choose your boards and wire the OLED, buttons, and modules](docs/Hardware.md).
+2. [Build and flash the firmware and prepare LittleFS for the first boot](docs/Build.md).
+3. Power on and select **C3OS** with **OK**, or wait for the countdown. In the launcher, **UP/DOWN** moves the selection, **OK** opens a category or app, and **ACTION** returns to the category grid.
+4. [Learn the keyboard, Wi-Fi, Browser, and Bluetooth controls](docs/User-Guide.md).
 
-C3OS is under active development. The current build already demonstrates solid performance and a stable architectural foundation, but as with any embedded systems project of this scope, occasional bugs and edge cases are expected. The project is updated continuously as new features are implemented, tested, and refined.
+## Everyday features
 
----
-
-## Technology Stack
-
-| Layer              | Technology                           | Purpose                                      |
-|--------------------|---------------------------------------|-----------------------------------------------|
-| Core Firmware      | C++ / C                              | Shell logic, drivers, system core              |
-| Build Environment  | Arduino Framework                    | Compilation and board support                  |
-| Scripting Layer    | Lua                                   | User-defined commands and automation           |
-| Storage            | LittleFS                              | Persistent files, configs, and scripts         |
-| Display Driver     | U8g2 (OLED)                           | Local on-device output                         |
-| Target Hardware    | ESP32-C3 Mini, ESP8266 Wemos D1 Mini  | Supported boards                               |
-
----
-
-## Architectural Progression and Design Decisions
-
-During the design phase, three distinct execution paradigms were evaluated before settling on the final architecture. Each approach was tested against the same constraint: the system needed to run application logic and user commands without exceeding a strict 400 KB RAM budget, while still retaining direct access to hardware peripherals.
-
-### 1. External Binary Execution (ELF / BIN Loader)
-
-The first approach explored loading standalone, precompiled C++ binaries (`.bin` or `.elf` files) directly from LittleFS into execution RAM at runtime. While conceptually appealing, this method proved highly impractical on microcontrollers due to the Harvard and execute-in-place (XIP) memory architecture used by both target chips. Executing hardware-dependent functions, such as driving an OLED display or initializing the Wi-Fi stack, from an externally loaded binary would require complex system call hooks or a full symbol translation layer. Without these, the system consistently produced hardware panics, making this approach unsuitable for production use.
-
-### 2. Basic Virtual Machine and Bytecode Interpreters
-
-The second approach considered a higher-level abstraction layer, using either Lua through LuaCompiler or simple Chip8 programs. This method offered strong isolation and stability, since faults in application code would not crash the underlying device. However, both options introduced execution overhead and memory footprints that were difficult to justify given the limited RAM available on the ESP32-C3 and ESP8266, particularly when running alongside display rendering and storage operations.
-
-### 3. Native Embedded Shell Framework (Selected Approach)
-
-The final and currently implemented approach is a direct command-parsing subsystem embedded within the core firmware image (`main.cpp`), tightly coupled to the storage abstraction layer. This design offers maximum execution speed and zero translation overhead, while retaining direct, unrestricted access to native drivers such as U8g2 for display output and LittleFS for persistent storage. This approach was selected as the foundation for C3OS going forward.
-
----
-
-## System Component Breakdown
-
-The C3OS architecture is structurally divided into three core subsystems that work together to provide a consistent user experience across both supported boards.
-
-**Command Shell and Parser**
-Handles input from both the OLED-driven local interface and remote serial terminals, interprets user commands, and dispatches them to the appropriate internal handler. This is also where the Lua scripting layer is invoked for user-defined commands and automation scripts.
-
-**Storage Abstraction Layer**
-Built on top of LittleFS, this subsystem manages file read/write operations, configuration persistence, and script storage, exposing a simple and consistent interface to the rest of the system regardless of the underlying flash layout.
-
-**Display and Communication Interface**
-Provides a unified output layer that mirrors information across the OLED display (via U8g2) and the serial/remote terminal simultaneously, ensuring that the user receives the same feedback regardless of which interface they are actively using.
-
----
-
-## Project Status
-
-C3OS is functional and actively maintained. The current implementation reflects a deliberate architectural decision to prioritize speed and direct hardware access over abstraction, and early testing has shown encouraging performance and stability on both target boards. That said, the project is still evolving, and users should expect occasional bugs as new features, commands, and hardware support are added in future updates.
-
----
+| To do this | Open |
+| --- | --- |
+| Change display, power, or radio settings | **System → Settings** |
+| Browse files or start a timer | **Tools → File Manager**, **Stopwatch**, or **Timer** |
+| Join Wi-Fi and browse the web | **WiFi → WiFi Connect**, or **Media → Browser → Join Wi-Fi**. Browser accepts URLs and search terms. |
+| Pair an Android phone over BLE | Hold and release **ACTION** in the launcher, then open **Pairing & guide** in Phone Link. |
+| Inspect running apps | From the category grid, press **ACTION → Tasks**. |
+| Play a game or try a runtime | **Games** for games, **Dev → C3VM Lite** for the Pico VM, or **Dev → Prism Engine** for containers. |
+| Install an updated Lua package | **System → Update**. Firmware changes are installed over USB. |
 
 ## Documentation
 
-| Document | Contents |
-|----------|----------|
-| [`Todo.md`](Todo.md) | Current backlog: completed cleanup, deleted dead code, and pending work items |
-| [`UX_ENHANCEMENTS_README.md`](UX_ENHANCEMENTS_README.md) | Details of the UI/UX enhancement layer (visual feedback, transitions, memory monitor) |
+| Guide | Covers |
+| --- | --- |
+| [User guide](docs/User-Guide.md) | Launcher, keyboard, Wi-Fi, Browser, Bluetooth, and common apps |
+| [Hardware and wiring](docs/Hardware.md) | ESP32-C3, Pico, ESP8266, OLED, buttons, EEPROM, sensor, and power |
+| [Build and flash](docs/Build.md) | Prerequisites, PlatformIO targets, first boot, LittleFS, and Serial |
+| [Architecture and memory](docs/Architecture.md) | Boot flow, kernel, tasks, storage, MemFusion, security, strengths, and limitations |
+| [Recovery and updates](docs/Recovery-and-Updates.md) | Crashes, Safe Boot, RCPM, Lua package rollback, and USB firmware updates |
+| Component references | [C3EC](docs/C3EC.md), [C3TPM](docs/C3TPM-Boot.md), [RCPM](docs/RCPM.md), [Prism](docs/Prism-Admin.md), [Phone Link](docs/Phone-Link.md), [C3Desk](C3Desk.md), [Publisher](docs/Publisher.md) |
 
----
-
-Contributions, issue reports, and feedback are welcome as the project continues to grow.
+The **C3OS update checks** badge reports Lua package checks and a simulated boot in GitHub Actions. Hardware bring-up and firmware builds are covered in the [build guide](docs/Build.md).

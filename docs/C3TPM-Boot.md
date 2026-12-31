@@ -1,75 +1,41 @@
-# C3TPM Development Edition • Phase 1–3
+# C3TPM Development Edition, phases 1–3
 
-## Provisioning saat boot
+## Provisioning at boot
 
-Pasang firmware dengan layout partisi C3OS yang sama. Tidak perlu mengunggah filesystem.
-Simpan salinan konfigurasi dan data penting sebelum uji pada perangkat.
-Jangan hapus NVS, lakukan erase flash, atau ganti filesystem selama provisioning.
+Use firmware with the same C3OS partition layout. Back up configuration and important files before testing. Preserve NVS and LittleFS during provisioning. [Build guide](Build.md)
 
-1. Setelah OLED menyala, layar **Not provisioned** memberi waktu 2,2 detik
-   untuk tekan dan lepas OK. Tanpa input, C3OS masuk development boot.
-2. Gunakan UP/DOWN untuk mengubah digit dan OK untuk maju. Masukkan PIN
-   C3OS empat digit dari konfigurasi yang sudah ada. ACTION membatalkan.
-   Ini memverifikasi PIN lokal pemilik perangkat. Belum ada akun admin terpisah.
-3. Periksa layar software key dan backup. OK membuka konfirmasi akhir.
-   Tekan UP untuk menyetujui penulisan. Jangan putuskan daya.
-4. Tunggu **Enrollment verified**. Pada boot berikutnya, **Ready / software**
-   menunjukkan awal ID perangkat. Perintah C3-DOS `EEPROM` menunjukkan ID lengkap.
-   Status Ready berarti catatan C3TPM valid. Firmware dan init.lua belum diukur.
+1. When **Not provisioned** appears on the OLED, press and release **OK** within 2.2 seconds to open enrollment. With no input, C3OS continues into development boot.
+2. Use **UP/DOWN** to change a digit and **OK** to move forward. Enter the four-digit PIN already configured in C3OS. **ACTION** cancels. Provisioning uses the owner's existing local PIN.
+3. Review the software-key and backup screen. Press **OK** for confirmation, then **UP** to authorize the write. Maintain power until it completes.
+4. Wait for **Enrollment verified**. On the next boot, **Ready / software** shows the beginning of the device ID. **Ready** indicates a valid C3TPM record. Check the state in RCPM with `tpm status`. [RCPM reference](RCPM.md#subsystem)
 
-Jika konfigurasi PIN tidak ditemukan, setup dibatalkan. Data lama tak dikenal
-di luar 4 KiB awal menghalangi migrasi. Periksa isi EEPROM sebelum menentukan
-cara migrasi. Jangan mengosongkan EEPROM untuk mengatasi pesan tersebut.
+Enrollment stops if the PIN configuration is missing. Unknown legacy data outside the first 4 KiB prevents migration. Inspect and preserve the EEPROM contents before deciding how to migrate.
 
-## Penyimpanan
+## EEPROM layout
 
-| Rentang | Fungsi |
-|---|---|
-| 0000–0FFF | Legacy, termasuk log lama dan pengaturan terdahulu |
-| 1000–11FF | Tabel partisi terautentikasi |
-| 1200–13FF | Identitas acak 128 bit |
-| 1400–23FF | Versi kebijakan development |
-| 2400–2BFF | Cadangan PCR |
-| 2C00–4BFF | Cadangan sealed storage |
-| 4C00–53FF | Cadangan autentikasi |
-| 5400–63FF | Settings, rotasi 32 slot |
-| 6400–73FF | Record recovery lama |
-| 7400–7FFF | Scratch C3-DOS |
+| Range | Purpose |
+| --- | --- |
+| 0000–0FFF | Legacy logs and settings |
+| 1000–11FF | Authenticated partition table |
+| 1200–13FF | Random 128-bit identity |
+| 1400–23FF | Development policy version |
+| 2400–2BFF | Reserved for PCRs |
+| 2C00–4BFF | Reserved for sealed storage |
+| 4C00–53FF | Reserved for authentication |
+| 5400–63FF | Settings in 32 rotating slots |
+| 6400–73FF | Legacy recovery records |
+| 7400–7FFF | C3-DOS scratch area |
 
-Tabel dibaca dari EEPROM setelah verifikasi. Header dan Legacy memiliki lokasi
-tetap. Tidak ada editor untuk memindahkan partisi yang sudah berisi data.
-WRITE EEPROM dan FLASH EEPROM hanya dapat mengubah scratch setelah provisioning.
-BIOS EEPROM Test hanya membandingkan dua hasil baca. Settings menahan salinan
-di RAM dan mengabaikan penulisan identik. Sebelum provisioning, penulisan baru
-hanya memakai blok kosong di area legacy yang sesuai.
+The firmware verifies the table before reading it. The header and legacy areas have fixed locations. Legacy EEPROM write paths restrict changes to scratch after provisioning. The current RCPM shell exposes read-only EEPROM status. The BIOS EEPROM test compares two reads. Settings caches its value in RAM and skips identical writes. Before enrollment, new records use empty blocks in the appropriate legacy area.
 
-Backup mentah 32 KiB disimpan di `/c3tpm-pre-v1.bin` pada LittleFS internal.
-Backup tidak dienkripsi dan berada di board yang sama. Jaga kerahasiaannya.
-Snapshot yang sudah ada tidak ditimpa. Jika isi snapshot berbeda sebelum
-provisioning pertama, proses berhenti. NVS menyimpan kunci software, ID,
-HMAC backup dan status transaksi. Jika daya hilang setelah pencatatan intent,
-boot berikutnya menawarkan resume dengan PIN dan konfirmasi ulang. Resume
-memeriksa HMAC backup dan membandingkan area EEPROM di luar slot enrollment.
+The raw 32 KiB pre-enrollment backup is stored at `/c3tpm-pre-v1.bin` on internal LittleFS. It is unencrypted, so keep it private and copy it off-board for an independent backup. Enrollment leaves an existing snapshot intact and stops if it differs from the initial EEPROM contents. NVS holds the software key, ID, backup HMAC, and transaction state. If power fails after the intent is recorded, the next boot can offer to resume with the PIN and confirmation. Resume verifies the backup HMAC and compares areas outside the enrollment slots.
 
-Tanpa anchor NVS, EEPROM yang tidak merespons menampilkan peringatan dan
-development boot berjalan tanpa penyimpanan eksternal. Bila anchor sudah ada
-dan chip hilang, boot berhenti. Metadata yang gagal divalidasi juga menghentikan
-boot. OK mengulang boot setelah masalah ditangani. Tidak ada reset otomatis.
-Jika NVS dan EEPROM sama-sama dihapus, sistem tidak bisa mendeteksi riwayat
-provisioning. Simpan firmware dan data board lama untuk pemulihan manual.
+## Recovery and verification
 
-## Pengujian
+Without an NVS anchor, an absent EEPROM produces a warning and development boot can continue without external storage. With an anchor, a missing EEPROM or invalid metadata stops boot. Reconnect the original chip, check wiring and the I2C bus, then press **OK** to try again. Erasing both NVS and EEPROM removes the records used to recognize earlier provisioning. Retain the old firmware and off-device backups for manual recovery.
 
-Dari root C3OS, kompilasi `tools/test_c3tpm.cpp` dengan G++ C++17 dan
-include path `src`, lalu jalankan hasilnya. Simulasi menyuntikkan kegagalan
-pada tiap posisi penulisan record dan menguji pengulangan enrollment.
-Media dan MAC pada host adalah pengganti untuk menguji alur logika. Pada
-perangkat, self-test HMAC-SHA256 berjalan sebelum pemeriksaan EEPROM.
+From the C3OS root, build `tools/test_c3tpm.cpp` with G++ in C++17 mode and the `src` include path, then run it. The test uses simulated media and MAC functions and injects a failure at each record write position. The device runs an HMAC-SHA256 self-test before inspecting the EEPROM.
 
-Verifikasi pada board uji mencakup boot tanpa input, PIN salah, batal sebelum
-konfirmasi, migrasi Settings, restart dengan ID tetap, dan deteksi chip hilang.
-Pengujian pemadaman fisik hanya sesuai untuk board dengan backup terpisah.
+On a spare board, test unattended boot, wrong PIN, cancellation before confirmation, settings migration, a stable ID across restart, and missing-chip detection. Test interrupted enrollment only with a separate backup.
 
-Provider software tidak memberikan proteksi hardware terhadap penggantian
-firmware atau akses fisik ke flash. Tidak ada perubahan eFuse, Secure Boot,
-Flash Encryption, PCR, sealed storage, autentikasi pengguna baru, atau Prism.
+The software provider stores the device's trust records in software-accessible media. This edition does not configure eFuses, Secure Boot, flash encryption, measured boot or PCRs, sealed storage, a separate admin account, or Prism integration.

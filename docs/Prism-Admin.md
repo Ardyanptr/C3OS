@@ -1,136 +1,74 @@
-# Prism Engine • Uji admin ESP32-C3
+# Prism Engine administration and testing
 
-Versi ini mencakup Phase 1–6. Gunakan papan uji dan paket lokal tepercaya.
-Firmware dan LittleFS dibangun untuk environment `esp32-c3-devkitc-02` dengan
-`c3partition.csv` dari proyek ini. Jangan gunakan layout partisi yang berbeda.
+This guide covers phases 1–6. Use a spare ESP32-C3 and trusted local packages. Build firmware and LittleFS for `esp32-c3-devkitc-02` using the C3OS partition layout. [Build guide](Build.md)
 
-## Persiapan
+## Install and open a test container
 
-1. Cadangkan konfigurasi dan file pengguna di perangkat. Upload filesystem
-   mengganti isi partisi LittleFS, termasuk pengaturan yang hanya ada di papan.
-2. Dari root proyek, jalankan `pio run` dan `pio run -t buildfs`.
-   Untuk papan uji, target PlatformIO `upload` memasang firmware dan
-   `uploadfs` memasang image filesystem. Firmware saja tidak memasang paket uji.
-   Bila ingin mempertahankan filesystem lama dengan layout yang sama, salin hanya
-   paket yang diperlukan dari `data/prism/import` ke `/prism/import` melalui sarana transfer
-   file yang sudah tersedia pada perangkat.
-3. Pilih **Prism Engine**. Gunakan UP/DOWN untuk memilih, OK untuk membuka,
-   dan tekan singkat ACTION untuk kembali. Tahan ACTION mengikuti perilaku
-   Process Manager C3OS. Dashboard menampilkan RAM dan filesystem seluruh perangkat.
-4. Buka **Images → Scan packages**. Jumlah paket lokal diperbarui otomatis di
-   dashboard. Memindai paket tidak memasang atau menjalankan kode.
-   File Manager juga dapat membuka paket di Internal Flash.
-5. Pilih **Probe.prism**, periksa ID, runtime, dan semua izin, lalu pilih
-   **Allow & install**. Pilih **Cancel** untuk membatalkan.
-6. Pilih **Images → test.probe → Create container → Start → Open**.
-   Tekan OK untuk menyimpan nilai ke volume. ACTION kembali ke inspector.
-   **Live logs** menampilkan delapan entri terbaru, dengan entri baru di atas.
+1. Back up device files and settings. Uploading a filesystem image replaces the LittleFS partition.
+2. From the C3OS project root, run `pio run` and `pio run -t buildfs`. Use `upload` for firmware and `uploadfs` for a test filesystem image. To keep an existing filesystem, copy only the required packages from `data/prism/import` to `/prism/import` using an available file transfer method.
+3. Open **Dev → Prism Engine**. **UP/DOWN** selects, **OK** opens, and a short **ACTION** press goes back. A long ACTION press follows C3OS Process Manager behavior. The dashboard reports RAM and filesystem use for the whole device.
+4. Open **Images → Scan packages** to refresh the local package count. Scanning only discovers packages. File Manager can also open packages under **Internal Flash**.
+5. Select **Probe.prism**, review its ID, runtime, and permissions, then choose **Allow & install**, or **Cancel** to back out.
+6. Go to **Images → test.probe → Create container → Start → Open**. **OK** saves the value to the volume. **ACTION** returns to the inspector. **Live logs** shows the newest eight entries with the latest first.
 
-## Aplikasi bawaan dan integrasi
+## Built-in packages and integration
 
-Setujui izin dan buat container untuk setiap paket yang ingin diuji. Keempat
-aplikasi tersedia bersama tiga paket admin sebelumnya. Hanya ada enam slot
-konfigurasi. Hapus container uji yang sudah berhenti jika slot penuh.
+Approve permissions and create a container for each test package. These four apps are provided alongside the three admin samples. There are six configuration slots. If all are occupied, remove an unneeded stopped test container before creating another.
 
-| Paket | Cara uji |
-|---|---|
-| Counter | UP/DOWN mengubah nilai. OK menyimpan dan mengirim notifikasi ke launcher. Uji pemulihan setelah Stop/Start. |
-| SystemMonitor | Bandingkan heap, penggunaan LittleFS, dan uptime dengan dashboard. |
-| SensorDashboard | Aktifkan layanan Pocket Detection. OK menahan tampilan. Sampel lebih tua dari tiga detik dianggap tidak tersedia. |
-| HTTPServer | Hubungkan Wi-Fi, mulai satu instance, cek Live logs, lalu buka `http://<IP-ESP32>:8080/` dari jaringan lokal. |
+| Package | Test |
+| --- | --- |
+| Counter | Adjust the value with UP/DOWN. OK saves and notifies the launcher. Check the value after Stop and Start. |
+| SystemMonitor | Compare heap, LittleFS usage, and uptime against the dashboard. |
+| SensorDashboard | Enable Pocket Detection. OK holds the display. Samples older than three seconds are treated as unavailable. |
+| HTTPServer | Join Wi-Fi, start one instance, check Live logs, and open `http://<ESP32-IP>:8080/` from the local network. |
 
-HTTP Server mendengarkan semua antarmuka IPv4 aktif, tanpa autentikasi atau
-TLS. Gunakan jaringan tepercaya. GET / hanya menampilkan uptime dan heap bebas.
-Stop menutup listener. Server tidak membuka access point sendiri.
+HTTP Server listens on active IPv4 interfaces without authentication or TLS. Use a trusted network. `GET /` returns uptime and free heap. Stop closes the listener. The server uses the existing network connection.
 
-- **Task Manager** dibuka dari launcher dengan menekan ACTION sekali,
-  lalu memilih Tasks dengan OK di Shortcuts. OK membuka inspector container. ACTION
-  menghentikan container terpilih. Tahan ACTION untuk keluar.
-- **Shortcut** muncul di akhir launcher. Pin shortcut atau Unpin shortcut
-  di inspector mengubah setelan per instance dan bertahan setelah restart.
-  Memilih shortcut memulai atau melanjutkan instance dan membuka GUI jika tersedia.
-- **Sleep** menjeda instance yang aktif dan melanjutkannya setelah wake.
-  Instance yang dijeda manual tetap Paused. Deep sleep menghentikan semua
-  instance. Wi-Fi mungkin perlu diaktifkan kembali setelah wake.
-- **Restart** mendukung `restart.policy` berupa `never` (default), `on-failure`
-  atau `always`. Hanya always yang mengulang exit normal melalui `prism.exit()`.
-  Batas `max_retries` tiga. Nilai `delay_ms` berkisar 250–60000 dan dikalikan
-  nomor percobaan. Setelah 60 detik berjalan, hitungan kembali nol. Stop manual
-  membatalkan retry. Kegagalan pemeriksaan integritas atau kapasitas saat Start
-  tidak diulang secara otomatis.
-- Untuk menguji retry, salin Budget.prism dengan ID baru. Tambahkan
-  `"restart": {"policy":"on-failure","max_retries":3,"delay_ms":2000}`
-  ke manifest salinan sebelum memasang. Setelah tiga percobaan tambahan,
-  status harus tetap Failed. Ulangi dan tekan Stop saat Retrying.
+- From the category grid, press **ACTION → Tasks**. Use **OK** to inspect a Prism container, **ACTION** to stop the selected container, and hold **ACTION** to exit Task Manager.
+- In an instance inspector, **Pin shortcut** or **Unpin shortcut** controls its entry in the launcher category **Pinned**. The setting survives restart. Opening the shortcut starts or resumes the instance and shows its GUI if available.
+- Light sleep pauses active instances and wake resumes them. Manually paused instances stay paused. Deep sleep stops instances. Wi-Fi may need to reconnect on wake.
+- `restart.policy` accepts `never` (default), `on-failure`, or `always`. Only `always` restarts after a normal `prism.exit()`. `max_retries` is at most three. `delay_ms` ranges from 250 to 60000 and is multiplied by the attempt number. After 60 seconds of runtime, the counter resets. Manual Stop cancels retries. Failed integrity or capacity checks at Start do not retry automatically.
+- To test retry, copy Budget.prism with a new ID and put `"restart": {"policy":"on-failure","max_retries":3,"delay_ms":2000}` in the copy before installing. After three additional attempts, expect **Failed**. Repeat and press **Stop** while it is **Retrying**.
 
-## Verifikasi di papan sebelum rilis
+## Verify on the board before release
 
-1. Catat **Settings → Diagnostics** saat idle, ketika beberapa instance aktif,
-   dan setelah 50 siklus Start/Stop. Periksa heap bebas, blok terbesar,
-   sisa stack minimum scheduler, durasi langkah terlama, dan umur tick terakhir.
-   Akumulasi VM residual setelah penutupan diharapkan nol.
-2. Jalankan beberapa container bersama selama 30 menit. Coba pindah aplikasi,
-   notifikasi, Task Manager, dan HTTP. Periksa Serial untuk reset WDT dan
-   bandingkan tren heap dalam kondisi yang sama.
-3. Jeda satu container manual. Uji light sleep dan wake dengan container lain
-   yang masih aktif. Uji deep sleep, boot normal tanpa autostart, dan Safe Boot.
-4. Catat hasil di papan. Simulasi host tidak mengukur fragmentasi heap ESP32,
-   beban Wi-Fi, waktu OLED, atau watchdog perangkat fisik.
+1. Record **Settings → Diagnostics** while idle, with several instances running, and after 50 Start/Stop cycles. Check free heap, largest block, minimum scheduler stack, longest step, and time since the latest tick. Expect residual VM allocations to return to zero after stopping.
+2. Run several containers for 30 minutes. Switch apps and check notifications, Task Manager, and HTTP. Compare heap trends under the same load and check Serial for watchdog resets.
+3. Pause one container manually. Test light sleep and wake while another instance runs. Test deep sleep, normal boot without autostart, and Safe Boot.
+4. Record physical results. Host tests use simulated storage and scheduling and cannot measure real ESP32 heap fragmentation, radio load, OLED timing, or watchdog behavior.
 
-## Skenario penerimaan
+## Acceptance scenarios
 
-| Langkah | Hasil yang diharapkan |
-|---|---|
-| Batalkan instalasi | Image baru tidak muncul |
-| Instal ulang ID sama | Muncul Already installed |
-| Tekan UP/DOWN di Probe | Label tombol dan log berubah |
-| Stop lalu Start Probe sesudah OK | Label Saved tetap ada |
-| Jalankan Pulse.prism dari File Manager | Setelah instalasi, buat dan mulai test.pulse di Prism. Angka pulse bertambah saat Open |
-| Pause lalu Resume Pulse | Hitungan berhenti selama pause, lalu berlanjut |
-| Jalankan Budget.prism | test.budget menjadi Failed. Live logs memuat Instruction limit dan Probe tetap berjalan |
-| Settings → Active limit menjadi 1 | Saat satu container aktif, Start kedua gagal dengan Resource limit. Kembalikan batas setelah uji |
-| Hapus image yang masih memiliki container | Penghapusan ditolak |
-| Stop lalu Remove container | Volume tetap tersedia sampai dihapus sendiri melalui Volumes |
-| Restart papan dan buka Prism | Konfigurasi container dimuat dalam keadaan Stopped |
-| Settings → WASM feasibility | Informasi RAM atau ketiadaan interpreter, tanpa eksekusi modul |
+| Test | Expected result |
+| --- | --- |
+| Cancel installation | No new image appears |
+| Install the same ID again | **Already installed** |
+| Press UP/DOWN in Probe | Button label and logs update |
+| Press OK in Probe, then Stop and Start | The saved value remains |
+| Open Pulse.prism from File Manager | Install it, create and start `test.pulse`, then open it and watch its count increase |
+| Pause and Resume Pulse | The count pauses and resumes |
+| Run Budget.prism | `test.budget` becomes **Failed** with **Instruction limit** in Live logs. Probe keeps running. |
+| Set **Settings → Active limit** to 1 | While one instance runs, the next Start reports **Resource limit**. Restore the old setting afterward. |
+| Remove an image with a container | Removal is refused |
+| Stop and remove a container | The volume stays until explicitly removed in **Volumes** |
+| Restart the board and open Prism | Container configurations load as **Stopped** |
+| Open **Settings → WASM feasibility** | Reports memory feasibility or interpreter availability without executing a module |
 
-Catat ID, versi firmware, sisa heap dan pesan Live logs saat melaporkan masalah.
-Jika hanya terlihat Failed, gulir ke entri sebelumnya untuk melihat penyebab.
+When reporting a problem, include the ID, firmware revision, free heap, and Live logs. If the inspector shows only **Failed**, scroll back through the logs to find the cause.
 
-## Batas versi uji
+## Resource and runtime limits
 
-- Enam slot konfigurasi. Start memeriksa batas aktif, heap bebas, sisa kuota
-  VM lain, blok terbesar dan cadangan 64 KiB. Ini pemeriksaan awal, bukan jaminan
-  bahwa aplikasi C3OS lain akan selalu memiliki RAM yang cukup.
-- Scheduler menggunakan task 16 KiB. Jika direktori container sudah ada, launcher
-  memuat konfigurasi untuk memulihkan shortcut. Semua instance mulai dalam
-  keadaan Stopped. Safe Boot menonaktifkan Prism selama sesi tersebut.
-- Lua menjalankan source teks dalam VM per instance. Callback yang tersedia
-  adalah `onStart`, `onTick`, `onDraw`, `onInput`, `onPause`, `onResume`,
-  dan `onStop`. Error dicatat lalu VM dilepas. API dasar terbatas pada
-  `tostring` dan `prism.log`. Izin display memberikan `prism.display.clear/text`,
-  input memberi UP/DOWN/OK, system.info memberi `prism.heap()`, dan
-  storage memberi `prism.save(string)` serta `prism.load()` untuk satu nilai
-  hingga 256 byte per volume. Izin sensor memberi `prism.distance()`, notification
-  memberi `prism.notify(teks)`, dan system.info juga memberi `prism.disk()` serta
-  `prism.uptime()`. Lua tidak dapat membuka socket, file OS atau GPIO langsung.
-- Runtime native mengenali `builtin.pulse` dan `builtin.http` yang dikompilasi bersama
-  firmware. Tidak memuat executable dari LittleFS. Tampilan RAM native
-  menunjukkan alokasi stack. WASM hanya melalui pemeriksaan awal RAM,
-  tanpa interpreter atau benchmark eksekusi.
-- Gunakan paket tepercaya saja. Batas instruksi berlaku pada eksekusi Lua,
-  bukan keseluruhan waktu parsing atau operasi host. CRC32 membantu mendeteksi
-  kerusakan transfer. SHA-256 lokal memeriksa perubahan pada manifest dan
-  entrypoint Lua. Keduanya tidak memberikan autentikasi penerbit.
-- Folder paket datar dengan maksimal 16 file, 64 KiB per file, total 96 KiB,
-  manifest 3 KiB, script 16 KiB. Maksimal 32 entri per daftar. Paket `.prism`
-  biner memakai PRSM v1, satu byte versi dan satu byte jumlah file.
-  Setiap file memakai panjang nama 1 byte, ukuran dan CRC32 masing-masing
-  4 byte little-endian, nama ASCII, lalu isi file.
+- Six configuration slots. Start checks the active limit, free heap, other VM quotas, the largest contiguous block, and a 64 KiB reserve. Other C3OS applications can still encounter memory pressure.
+- The scheduler uses a 16 KiB task. If a container directory exists, the launcher reads configuration to recover shortcuts. Instances start **Stopped**. Safe Boot disables Prism for the session.
+- Each Lua instance executes text source in its own VM. Callbacks are `onStart`, `onTick`, `onDraw`, `onInput`, `onPause`, `onResume`, and `onStop`. Errors are logged and the VM is released. The base API is limited to `tostring` and `prism.log`.
+- The display permission unlocks `prism.display.clear/text`. Input supplies UP/DOWN/OK. System info provides `prism.heap()`, `prism.disk()`, and `prism.uptime()`. Storage provides `prism.save(string)` and `prism.load()` for one value up to 256 bytes per volume. Sensor and notification permissions expose `prism.distance()` and `prism.notify(text)`. Lua has no direct access to sockets, OS files, or GPIO through these APIs.
+- The native runtime recognizes `builtin.pulse` and `builtin.http` compiled into firmware. Native RAM reporting reflects stack allocations. WASM currently has a memory feasibility check only.
+- Use trusted packages. The instruction limit applies to Lua execution. Parsing and host operations have separate costs. CRC32 detects transfer errors. SHA-256 checks local manifest and Lua entrypoint integrity. Publisher identity requires a separate trust decision.
+- Packages have a flat layout with up to 16 files, 64 KiB per file, 96 KiB total, a 3 KiB manifest, and a 16 KiB script. Lists are capped at 32 entries. Binary `.prism` packages use PRSM v1 with one byte each for version and file count. Each file starts with one byte of name length, four bytes each for little-endian size and CRC32, then the ASCII name and contents.
 
-## Utilitas host
+## Host utilities
 
-Jalankan dari root proyek menggunakan Python 3.
+Run from the C3OS root with Python 3.
 
 ```sh
 python tools/prism_pack.py data/prism/import/Probe.prism Probe.prism
@@ -139,11 +77,6 @@ python -B tools/test_prism_pack.py
 python -B tools/test_prism_runtime.py
 ```
 
-Packer menolak penimpaan file. Perangkat memeriksa ulang kompatibilitas
-manifest dan izin saat instalasi.
+The packer refuses to overwrite an existing output. The device rechecks manifest compatibility and permissions during installation.
 
-Uji runtime memerlukan GCC dan G++ dengan C++17. Uji mengompilasi source Lua
-di `lib/lua/src` dan memakai engine proyek dengan clock, filesystem, dan
-scheduler simulasi. Empat skrip masing-masing menjalani 50 kali start dan
-10.000 tick. Pemeriksaan meliputi batas memori, error Lua, retry, sleep dan
-penutupan VM.
+The runtime test needs GCC and G++ with C++17. It compiles the Lua source in `lib/lua/src` and uses simulated time, filesystem and scheduling. Each of four scripts goes through 50 starts and 10,000 ticks. Checks cover memory limits, Lua errors, retries, sleep and VM cleanup.
