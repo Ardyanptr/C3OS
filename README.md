@@ -1,7 +1,7 @@
 # C3OS
 
-[![C3OS update checks](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml/badge.svg?branch=main)](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml)
-[![Latest commit on main](https://img.shields.io/github/last-commit/Ardyanptr/C3OS/main?style=flat-square&logo=github)](https://github.com/Ardyanptr/C3OS/commits/main/)
+[![C3OS Update Checks](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml/badge.svg?branch=main)](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml)
+[![Latest Commit On Main](https://img.shields.io/github/last-commit/Ardyanptr/C3OS/main?style=flat-square&logo=github)](https://github.com/Ardyanptr/C3OS/commits/main/)
 [![ESP32-C3](https://img.shields.io/badge/host-ESP32--C3-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/Hardware.md)
 [![PlatformIO](https://img.shields.io/badge/build-PlatformIO-F5822A?style=flat-square&logo=platformio&logoColor=white)](docs/Build.md)
 
