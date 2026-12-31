@@ -17,6 +17,7 @@
 #include "UI/floater.h"
 #include "app/Essential/Settings.h"
 #include "component/liveness.h"
+#include "component/TextInput.h"
 #include "config/config.h"
 #include "config/var_declare.h"
 #include "include/CoreLib.h"

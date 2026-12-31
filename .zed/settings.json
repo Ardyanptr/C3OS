@@ -1,0 +1,12 @@
+{
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "arguments": [
+          "--background-index",
+          "--query-driver=C:/Users/muted/.platformio/packages/**/bin/riscv32-esp-elf-g++.exe"
+        ]
+      }
+    }
+  }
+}

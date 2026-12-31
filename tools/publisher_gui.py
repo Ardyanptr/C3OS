@@ -65,13 +65,15 @@ ACTIONS = dict(preview="Periksa paket", diff="Lihat diff lengkap",
 
 
 class Publisher:
-    def __init__(self, root):
+    def __init__(self, root, *, before_usb=None):
         self.root = root
-        root.title("C3OS  /  Update Publisher")
-        root.geometry("1080x730")
-        root.minsize(860, 710)
+        self.before_usb = before_usb
+        if isinstance(root, tk.Tk):
+            root.title("C3OS  /  Update Publisher")
+            root.geometry("1080x730")
+            root.minsize(860, 710)
+            root.protocol("WM_DELETE_WINDOW", self.close)
         root.configure(bg=BG)
-        root.protocol("WM_DELETE_WINDOW", self.close)
         self.events = queue.Queue(maxsize=1200)
         self.controls = []
         self.busy = False
@@ -195,6 +197,8 @@ class Publisher:
             value = json.dumps(selected)
             if not selected:
                 return messagebox.showwarning("USB", "Pilih minimal satu board.")
+            if self.before_usb and not self.before_usb():
+                return
         self.busy = True
         self.cancelled = False
         self.url = None

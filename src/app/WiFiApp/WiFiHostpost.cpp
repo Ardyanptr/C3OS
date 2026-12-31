@@ -14,15 +14,12 @@ bool dnsRunning = false;
 #include "component/vkeyboard.h"
 #include "component/website.h"
 
-VirtualKeyboard* vk;
-
 void hs_onOKLongPress() {}
 
 void runHotspot() {
     esp_task_wdt_reset();
-    vk = new VirtualKeyboard(&display, &btnUp, &btnDown, &btnOK);
-
-    String hs_name = vk->run();
+    VirtualKeyboard keyboard(&display, &btnUp, &btnDown, &btnOK);
+    String hs_name = keyboard.run();
 
     if (hs_name.length() == 0) {
         display.clearBuffer();
@@ -122,7 +119,6 @@ void runHotspot() {
 
     display.sendBuffer();
 
-    delete vk;
 
     detachCallback();
 

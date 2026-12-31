@@ -6,5 +6,5 @@
 extern void drawMenu();
 extern void appHeartBeat();
 
-// Launch the simple text browser. It requires WiFi to be connected.
+// Launch the text browser and its four-button navigation.
 void runBrowser();

@@ -1,0 +1,34 @@
+[
+  {
+    "label": "PIO: Build",
+    "command": "pio run"
+  },
+  {
+    "label": "PIO: Upload",
+    "command": "pio run -t upload"
+  },
+  {
+    "label": "PIO: Serial Monitor",
+    "command": "pio device monitor"
+  },
+  {
+    "label": "PIO: Upload + Monitor",
+    "command": "pio run -t upload -t monitor"
+  },
+  {
+    "label": "PIO: Clean",
+    "command": "pio run -t clean"
+  },
+  {
+    "label": "PIO: Upload LittleFS",
+    "command": "pio run -t uploadfs"
+  },
+  {
+    "label": "PIO: Update IntelliSense",
+    "command": "pio run -t compiledb"
+  },
+  {
+    "label": "PIO: List Devices",
+    "command": "pio device list"
+  }
+]

@@ -13,6 +13,7 @@
 #include "component/ui_enhancements.h"
 #include "component/wifiservice.h"
 #include "esp_task_wdt.h"
+#include "icons/icon.h"
 #include "system16/AT24C256_EEPROM.h"
 #include "system16/CrashLog.h"
 #include "system16/loader.h"
@@ -31,16 +32,16 @@ void addBootLog(String msg) {
     if (bootLogs.size() > MAX_LOG_LINES) bootLogs.erase(bootLogs.begin());
 }
 
-// Nine visible terminal rows on the 128x64 OLED. Keep only the current viewport.
-constexpr uint8_t BOOT_ROWS = 9;
+// Ten single-line messages fit on the 128x64 OLED.
+constexpr uint8_t BOOT_ROWS = 10;
 constexpr uint8_t BOOT_COLUMNS = 32;
 static char bootLines[BOOT_ROWS][BOOT_COLUMNS + 1];
 static uint32_t bootLineCount = 0;
 static unsigned long lastBootFrame = 0;
-// Extra pause after each OLED transfer. The transfer itself already takes time.
-static constexpr uint8_t NORMAL_LOG_PAUSE_MS = 5;
 static constexpr uint8_t FAST_LOG_PAUSE_MS = 2;
 static uint8_t bootLineInterval = 30;
+static bool bootSplashVisible = false;
+static uint8_t bootProgress = 0;
 
 static void drawBootConsole() {
     display.clearBuffer();
@@ -49,46 +50,105 @@ static void drawBootConsole() {
     display.setFont(u8g2_font_4x6_tr);
     const uint32_t first = bootLineCount > BOOT_ROWS ? bootLineCount - BOOT_ROWS : 0;
     for (uint32_t line = first; line < bootLineCount; ++line) {
-        display.drawStr(0, 6 + (line - first) * 7, bootLines[line % BOOT_ROWS]);
+        display.drawStr(0, 6 + (line - first) * 6, bootLines[line % BOOT_ROWS]);
     }
     display.setFontMode(0);
     display.sendChangedBuffer(bootLineCount == 1);
 }
 
-static void pushBootLine(const char* text, size_t length, bool continuation) {
+static void pushBootLine(const char* text) {
     const unsigned long elapsed = millis() - lastBootFrame;
     if (bootLineCount && elapsed < bootLineInterval) delay(bootLineInterval - elapsed);
 
     char* row = bootLines[bootLineCount % BOOT_ROWS];
-    const size_t indent = continuation ? 2 : 0;
-    if (continuation) memset(row, ' ', indent);
-    memcpy(row + indent, text, length);
-    row[indent + length] = '\0';
+    snprintf(row, sizeof(bootLines[0]), "%s", text);
     ++bootLineCount;
     drawBootConsole();
     lastBootFrame = millis();
     esp_task_wdt_reset();
 }
 
-static void sb_push(const char* text) {
+static void sb_push(const char* text, bool showOnOLED = false) {
     const unsigned long now = millis();
     Serial.printf("[BOOT %lu.%03lu] %s\n", now / 1000, now % 1000, text);
-    char message[144];
-    snprintf(message, sizeof(message), "[%lu.%03lu] %s", now / 1000, now % 1000, text);
-
-    const char* start = message;
-    for (bool continuation = false; *start; continuation = true) {
-        const size_t width = BOOT_COLUMNS - (continuation ? 2 : 0);
-        size_t length = strlen(start);
-        if (length > width) {
-            length = width;
-            while (length > 0 && start[length] != ' ') --length;
-            if (length == 0) length = width;
-        }
-        pushBootLine(start, length, continuation);
-        start += length;
-        while (*start == ' ') ++start;
+    if (showOnOLED || (!bootSplashVisible && bootLineCount < BOOT_ROWS)) {
+        pushBootLine(text);
     }
+}
+
+static void drawBootSplash(int logoCenterY, int logoSize, float percent) {
+    constexpr int bitmapSize = 11;
+    constexpr int barWidth = 78;
+    constexpr int barX = (128 - barWidth) / 2;
+    constexpr int barY = 43;
+    const int logoX = (128 - logoSize) / 2;
+    const int logoY = logoCenterY - logoSize / 2;
+
+    display.clearBuffer();
+    display.setDrawColor(1);
+    for (int y = 0; y < bitmapSize; ++y) {
+        const int y0 = y * logoSize / bitmapSize;
+        const int y1 = (y + 1) * logoSize / bitmapSize;
+        for (int x = 0; x < bitmapSize; ++x) {
+            if (pgm_read_byte(&image_C3_bits[y * 2 + x / 8]) & (1u << (x % 8))) {
+                const int x0 = x * logoSize / bitmapSize;
+                const int x1 = (x + 1) * logoSize / bitmapSize;
+                display.drawBox(logoX + x0, logoY + y0, x1 - x0, y1 - y0);
+            }
+        }
+    }
+
+    const int fill = barWidth * percent / 100.0f + 0.5f;
+    if (fill > 0) display.drawLine(barX, barY, barX + fill - 1, barY);
+    display.sendChangedBuffer();
+    esp_task_wdt_reset();
+}
+
+static float bootEase(unsigned long started, unsigned long duration) {
+    const float t = min(1.0f, (millis() - started) / static_cast<float>(duration));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static void showBootProgress(uint8_t percent) {
+    constexpr int largeLogoSize = 44;
+    constexpr int smallLogoSize = 22;
+    constexpr int logoTopY = 17;
+    constexpr int logoCenterY = 32;
+    constexpr unsigned long introMs = 550;
+    constexpr unsigned long progressMs = 140;
+
+    if (!bootSplashVisible) {
+        esp_task_wdt_reset();
+        delay(240);
+        drawBootSplash(logoCenterY, largeLogoSize, 0);
+        for (int i = 0; i < 3; ++i) {
+            delay(1000);
+            esp_task_wdt_reset();
+        }
+
+        const unsigned long started = millis();
+        while (millis() - started < introMs) {
+            const float eased = bootEase(started, introMs);
+            const int logoY = logoCenterY - static_cast<int>((logoCenterY - logoTopY) * eased + 0.5f);
+            const int logoSize = largeLogoSize -
+                                 static_cast<int>((largeLogoSize - smallLogoSize) * eased + 0.5f);
+            drawBootSplash(logoY, logoSize, 0);
+            delay(16);
+        }
+        drawBootSplash(logoTopY, smallLogoSize, 0);
+        bootSplashVisible = true;
+    }
+
+    // Checkpoints only advance once their work is complete.
+    if (percent <= bootProgress) return;
+    const unsigned long started = millis();
+    while (millis() - started < progressMs) {
+        const float value = bootProgress + (percent - bootProgress) * bootEase(started, progressMs);
+        drawBootSplash(logoTopY, smallLogoSize, value);
+        delay(16);
+    }
+    bootProgress = percent;
+    drawBootSplash(logoTopY, smallLogoSize, bootProgress);
 }
 
 static void bootNote(const char* format, ...) {
@@ -103,6 +163,8 @@ static void bootNote(const char* format, ...) {
 static void beginBootConsole(const char* mode, uint8_t interval) {
     bootLineCount = 0;
     bootLineInterval = interval;
+    bootSplashVisible = false;
+    bootProgress = 0;
     bootNote("C3OS %s boot (%s)", OS_VERSION, mode);
     bootNote("cpu: %s rev %u", ESP.getChipModel(), (unsigned)ESP.getChipRevision());
     bootNote("cpu: %lu MHz", (unsigned long)ESP.getCpuFreqMHz());
@@ -210,9 +272,9 @@ void showSuccessScreen() {
 }
 
 void showFinalErrorScreen() {
-    sb_push("error: EEPROM 0x50 NACK");
-    sb_push("i2c: check wiring and pull-ups");
-    sb_push("input: OK to reboot");
+    sb_push("error: EEPROM 0x50 NACK", true);
+    sb_push("i2c: check wiring and pull-ups", true);
+    sb_push("input: OK to reboot", true);
 
     btnOK.attachClick([]() { esp_restart(); });
     while (true) {
@@ -340,6 +402,7 @@ void fast_boot() {
         bootNote("vfs: %u/%u KiB used", (unsigned)(LittleFS.usedBytes() / 1024),
                  (unsigned)(LittleFS.totalBytes() / 1024));
     }
+    showBootProgress(25);
 
     // Load settings (and start BLE) before WiFiCheck spawns WIFI_AP_STA.
     sb_push("cfg: load persistent settings");
@@ -349,6 +412,7 @@ void fast_boot() {
     setCpuFrequencyMhz(cpuFrequency);
     bootNote("pm: CPU %u MHz", (unsigned)cpuFrequency);
     bootNote("pm: sleep after %lu ms", (unsigned long)SLEEP_TIMEOUT);
+    showBootProgress(50);
 
     registerBootService("WiFiCheck", BA_WiFi, 4096);
     registerBootService("WiFiMonitor", WiFiMonitorService, 4096);
@@ -361,16 +425,18 @@ void fast_boot() {
     sendCommand("32:start");
     if (esp8266TaskHandle != NULL) vTaskResume(esp8266TaskHandle);
     sb_push("uart: start command sent");
+    showBootProgress(75);
 
     if (!LittleFS.exists("/settings.bin")) {
         sb_push("cfg: /settings.bin missing");
         sb_push("cfg: run automatic repair");
         Settings::instance->loadSettings();
         sb_push(LittleFS.exists("/settings.bin") ? "cfg: settings file present"
-                                                 : "cfg: automatic repair failed");
-        sb_push("input: OK to continue");
+                                                 : "cfg: automatic repair failed", true);
+        sb_push("input: OK to continue", true);
         while (true) {
             if (digitalRead(BUTTON_OK) == LOW) break;
+            esp_task_wdt_reset();
             delay(50);
         }
     }
@@ -381,6 +447,8 @@ void fast_boot() {
     }
     sb_push("init: fast boot complete");
     boot_count = 0;
+    showBootProgress(100);
+    delay(180);
 
     if (sysConfig.use_login) {
         pendingLockscreen = true;
@@ -409,9 +477,9 @@ void full_boot() {
         esp_reset_reason_t rst_reason = esp_reset_reason();
         if (rst_reason == ESP_RST_BROWNOUT || getBatteryPercent() < 15) {
             sb_push(rst_reason == ESP_RST_BROWNOUT ? "power: brownout detected"
-                                                   : "power: low battery");
-            sb_push("power: enable power save?");
-            sb_push("input: OK enable / ACT skip");
+                                                   : "power: low battery", true);
+            sb_push("power: enable power save?", true);
+            sb_push("input: OK enable / ACT skip", true);
 
             unsigned long waitStart = millis();
             bool enablePowerSave = false;
@@ -430,7 +498,7 @@ void full_boot() {
                 setCpuFrequencyMhz(80);
                 gPower.setProfile(PowerManager::PowerSave);
                 gPowerSaveForced = true;
-                sb_push("pm: power save enabled");
+                sb_push("pm: power save enabled", true);
             }
         }
     }
@@ -445,7 +513,6 @@ void full_boot() {
         return;
     }
 
-    bootLineInterval = NORMAL_LOG_PAUSE_MS;
     sb_push("boot: hardware discovery");
     bootNote("i2c: SDA GPIO %d, SCL GPIO %d", SDA_PIN, SCL_PIN);
     sb_push("i2c: probe EEPROM at 0x50");
@@ -467,6 +534,7 @@ void full_boot() {
     sb_push("input: OneButton handler");
     bootNote("input: UP=%d DOWN=%d", BUTTON_UP, BUTTON_DOWN);
     bootNote("input: OK=%d ACTION=%d", BUTTON_OK, BUTTON_ACTION);
+    showBootProgress(20);
     sb_push("Mounting LittleFS...");
     if (LittleFS.begin(false)) {
         sb_push("vfs: mounted LittleFS on /");
@@ -482,6 +550,7 @@ void full_boot() {
     bootNote("cfg: login %s", sysConfig.use_login ? "on" : "off");
     bootNote("cfg: services %s", sysConfig.init_service ? "on" : "off");
     bootNote("cfg: coprocessor init %s", sysConfig.no_init ? "off" : "on");
+    showBootProgress(38);
 
     sb_push("Initializing background manager...");
     initBackgroundManager();
@@ -500,6 +569,7 @@ void full_boot() {
     cpuFrequency = Settings::instance->get().cpuFrequency;
     setCpuFrequencyMhz(cpuFrequency);
     esp_task_wdt_reset();  // Reset watchdog after setting CPU frequency
+    showBootProgress(54);
 
     if (sysConfig.init_service) {
         sb_push("svc: registering kernel tasks...");
@@ -524,11 +594,14 @@ void full_boot() {
     } else {
         sb_push("uart: ESP8266 init skipped");
     }
+    showBootProgress(72);
 
     bool initOK = false;
     if (LittleFS.exists("/init.lua")) {
         sb_push("init: run /init.lua");
-        initOK = runLuaScriptArgs("/init.lua", "");
+        initOK = runLuaScriptArgs("/init.lua", "", [](uint8_t percent) {
+            showBootProgress(72 + percent * 18 / 100);
+        });
         esp_task_wdt_reset();
     } else {
         sb_push("init: /init.lua missing");
@@ -542,6 +615,7 @@ void full_boot() {
     bootNote("init: free heap %lu B", (unsigned long)ESP.getFreeHeap());
     sb_push("init: C3OS boot complete");
     sb_push(sysConfig.use_login ? "init: open lock screen" : "init: open desktop");
+    showBootProgress(100);
     delay(180);
     esp_task_wdt_reset();
 
@@ -587,12 +661,13 @@ void safe_boot() {
         SB_NOTE("Reset cause=%d", (int)reason);
 
         if (digitalRead(BUTTON_ACTION) == LOW) {
-            sb_push("! ACTION held — BIOS");
+            sb_push("! ACTION held — BIOS", true);
             delay(200);
             runBIOS();
             return;
         }
     }
+    showBootProgress(15);
 
     // ── Memory fence (RISC-V safety)
     {
@@ -638,6 +713,7 @@ void safe_boot() {
             sb_push("! FS mount failed");
         }
     }
+    showBootProgress(40);
 
     // ── Settings
     {
@@ -690,6 +766,7 @@ void safe_boot() {
                                                        : "Balanced",
                 (unsigned long)gPower.getAutoSleepTimeout());
     }
+    showBootProgress(65);
 
     // ── Background services
     {
@@ -722,6 +799,7 @@ void safe_boot() {
         SB_END(found ? "OK" : "N/A");
         if (found) SB_NOTE("Found on UART");
     }
+    showBootProgress(85);
 
     // ── Start all services
     {
@@ -734,6 +812,7 @@ void safe_boot() {
     SB_NOTE("Heap free=%luB", (unsigned long)ESP.getFreeHeap());
     sb_push("-- safe boot done --");
 
+    showBootProgress(100);
     delay(200);
 
     if (sysConfig.use_login) {

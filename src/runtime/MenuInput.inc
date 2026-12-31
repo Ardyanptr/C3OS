@@ -2,7 +2,7 @@
 
 namespace LauncherPanels {
 using Key = PhoneLinkUI::Key;
-enum class Screen { None, Shortcuts, Power, Phone, Launch };
+enum class Screen { None, Shortcuts, Power, Phone, Launch, Categories };
 static Screen screen = Screen::None, pending = Screen::None;
 static Key input = Key::None;
 static PhoneLinkUI::Panel phone;
@@ -40,7 +40,18 @@ static void update() {
         pending = Screen::None;
         if (screen == Screen::Launch) {
             screen = Screen::None;
-            runApp(menuIndex);
+            if (openCategory == Category::Count) {
+                changeLauncherCategory(static_cast<Category>(categoryIndex));
+                renderMenu(false);
+            } else if (categoryAppCount > 0) {
+                runApp(categoryApps[categoryRow]);
+            }
+            return;
+        }
+        if (screen == Screen::Categories) {
+            screen = Screen::None;
+            changeLauncherCategory(Category::Count);
+            renderMenu(false);
             return;
         }
         row = 0;
@@ -91,18 +102,18 @@ static void notifyUserActivity() {
     gPower.notifyActivity();
 }
 
-// Moving up from the first row wraps around to the last.
 static void moveMenuSelection(bool moveUp) {
-    // With three rows, moving up from 0 gives (0 - 1 + 3) % 3 = 2.
-    // Adding the row count first keeps the remainder from going negative.
-    if (moveUp) {
-        menuIndex = (menuIndex - 1 + menuCount) % menuCount;
+    const int step = moveUp ? -1 : 1;
+    if (openCategory == Category::Count) {
+        categoryIndex = (categoryIndex + step + categoryCount) % categoryCount;
+        menuFocusStart = millis();
+        menuFocusAnimating = true;
     } else {
-        // Going down from row 2 gives 3 % 3 = 0. Back to the top.
-        menuIndex = (menuIndex + 1) % menuCount;
+        if (categoryAppCount == 0) return;
+        categoryRow = (categoryRow + step + categoryAppCount) % categoryAppCount;
+        menuIndex = categoryApps[categoryRow];
+        updateScroll();
     }
-
-    updateScroll();
     renderMenu(false);
 }
 
@@ -173,7 +184,10 @@ void initMenuButton() {
     });
 
     btnAction.attachClick([]() {
-        LauncherPanels::pending = LauncherPanels::Screen::Shortcuts;
+        notifyUserActivity();
+        LauncherPanels::pending = openCategory == Category::Count
+                                      ? LauncherPanels::Screen::Shortcuts
+                                      : LauncherPanels::Screen::Categories;
     });
     // Only accept a release if the hold also began in this launcher.
     // Apps such as Settings use long OK to exit.

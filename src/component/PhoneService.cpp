@@ -1,4 +1,5 @@
 #include "PhoneService.h"
+#include "TextInput.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
@@ -125,6 +126,10 @@ void consume() {
         }
     }
     if (!packet[0] || fields[0][1]) return;
+    if (packet[0] == 'K' && count == 2) {
+        command(TextInput::offer(fields[1], strlen(fields[1])) ? 6 : 7);
+        return;
+    }
     if (packet[0] == 'T' && count == 2) {
         const long t = strtol(fields[1], nullptr, 10);
         if (t > 1700000000 && t < 2147483647) {

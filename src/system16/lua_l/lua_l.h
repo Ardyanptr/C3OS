@@ -7,4 +7,6 @@
 #include "config/config.h"
 
 void runLuaScript(const char* path);
-bool runLuaScriptArgs(const char* path, const String& cmdline);
+using LuaBootProgress = void (*)(uint8_t percent);
+bool runLuaScriptArgs(const char* path, const String& cmdline,
+                      LuaBootProgress bootProgress = nullptr);

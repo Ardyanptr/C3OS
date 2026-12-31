@@ -9,7 +9,7 @@ import sys
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk, filedialog
+from tkinter import ttk, filedialog, simpledialog, messagebox
 from tkinter.scrolledtext import ScrolledText
 
 sys.path.append(str(Path.home() / ".platformio/penv/Lib/site-packages"))
@@ -31,12 +31,9 @@ def pixels(data):
         for bit in range(8) for byte in raw[page:page+128])
 
 
-class Desk(tk.Tk):
-    def __init__(self):
-        super().__init__()
-        self.title("C3 Desk   /   C3OS")
-        self.geometry("940x640")
-        self.minsize(810, 570)
+class DeskPanel:
+    def setup(self, can_connect=None):
+        self.can_connect = can_connect
         self.configure(bg="#101d2b")
         self.version = 0
         self.boot_console = False
@@ -106,6 +103,7 @@ class Desk(tk.Tk):
                       repeatdelay=100, repeatinterval=85, font=("Segoe UI", 10),
                       width=12, bg=surface, fg=accent, activebackground=accent, relief="flat", pady=6).pack(side="left", padx=4)
         ttk.Label(screen, text="↑  ↓   Enter   Esc    ·    Action bisa mematikan perangkat di menu Power").pack()
+        ttk.Button(screen, text="Kirim teks ke keyboard", command=self.send_keyboard_text).pack()
         bar = ttk.Frame(files)
         bar.pack(fill="x")
         ttk.Button(bar, text="Naik", command=lambda: self.ls(self.path.rpartition("/")[0] or "/")).pack(side="left")
@@ -166,7 +164,7 @@ class Desk(tk.Tk):
         self.command.bind("<Return>", lambda e: self.run_rc(self.command.get()))
         ttk.Button(rc, text="Jalankan", style="Accent.TButton",
                    command=lambda: self.run_rc(self.command.get())).pack(side="right", pady=(12, 0))
-        self.bind("<KeyPress>", self.keyboard)
+        self.winfo_toplevel().bind("<KeyPress>", self.keyboard, add="+")
         self.tabs.bind("<<NotebookTabChanged>>", self.changed)
         self.activity = ScrolledText(links, height=4, font=("Consolas", 10), state="disabled")
         self.activity.pack(fill="x")
@@ -304,6 +302,9 @@ class Desk(tk.Tk):
         if self.usb:
             self.close_port("Terputus")
         elif self.port.get():
+            if self.can_connect and not self.can_connect():
+                self.status.set("Tunggu Publisher selesai")
+                return
             try:
                 # Keep the ESP32-C3 USB serial/JTAG reset lines inactive on open.
                 port = serial.Serial(None, 115200, timeout=0, write_timeout=.5)
@@ -387,7 +388,22 @@ class Desk(tk.Tk):
             self.send(self.entry.get())
             self.entry.delete(0, "end")
 
+    def send_keyboard_text(self):
+        if not self.ready or self.upload or self.rc_busy:
+            self.status.set("Hubungkan C3OS dan tunggu operasi USB selesai")
+            return
+        value = simpledialog.askstring("Kirim teks", "Buka keyboard C3OS, lalu isi teks (maks. 96 karakter).",
+                                       parent=self.winfo_toplevel())
+        if not value:
+            return
+        if len(value) > 96 or any(not 32 <= ord(c) <= 126 for c in value):
+            messagebox.showwarning("Kirim teks", "Gunakan 1–96 karakter ASCII.", parent=self.winfo_toplevel())
+            return
+        self.send("@D TEXT " + base64.b64encode(value.encode("ascii")).decode("ascii"))
+
     def keyboard(self, event):
+        if not self.winfo_ismapped() or not str(event.widget).startswith(str(self)):
+            return
         if self.tabs.index("current") == 0 and event.widget != self.port:
             k = {"Up": 0, "Down": 1, "Return": 2, "Escape": 3}.get(event.keysym)
             if k is not None:
@@ -500,6 +516,10 @@ class Desk(tk.Tk):
             self.ls(self.path.rstrip("/") + "/" + self.tree.item(item, "text"))
 
     def receive(self, line):
+        if line in ("@D TEXT OK", "@D TEXT REJECT"):
+            self.status.set("Teks masuk antrean keyboard" if line.endswith(" OK")
+                            else "Buka keyboard biasa di C3OS dan coba lagi")
+            return
         # A boot log may have ended without LF when the port was opened.
         if not self.ready and not line.startswith("@D "):
             mark = line.rfind("@D ")
@@ -628,6 +648,21 @@ class Desk(tk.Tk):
         except OSError as exc:
             self.close_port(str(exc))
         self.after(25, self.poll)
+
+
+class Desk(DeskPanel, tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("C3 Desk   /   C3OS")
+        self.geometry("940x640")
+        self.minsize(810, 570)
+        self.setup()
+
+
+class DeskTab(DeskPanel, tk.Frame):
+    def __init__(self, parent, can_connect):
+        super().__init__(parent)
+        self.setup(can_connect)
 
 
 if __name__ == "__main__":

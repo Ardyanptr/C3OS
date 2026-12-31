@@ -117,8 +117,19 @@ bool deskPressed(unsigned pin) {
 void deskCount(unsigned channel) { ++linkCounts[channel]; }
 
 #include "DeskTransfer.inc"
+#include "component/TextInput.h"
 
 static void deskRequest(String cmd) {
+    if (cmd.startsWith("@D TEXT ")) {
+        char decoded[TextInput::RemoteMax];
+        size_t size = 0;
+        bool ok = cmd.length() <= 8 + 128 &&
+            mbedtls_base64_decode(reinterpret_cast<unsigned char*>(decoded), sizeof(decoded),
+                &size, reinterpret_cast<const unsigned char*>(cmd.c_str() + 8),
+                cmd.length() - 8) == 0 && TextInput::offer(decoded, size);
+        Serial.println(ok ? "@D TEXT OK" : "@D TEXT REJECT");
+        return;
+    }
     if (cmd == "@D TASKS" || cmd.startsWith("@D STOP ")) return deskTasks(cmd);
     if (cmd.startsWith("@D PUT ")) return transfer.request(cmd.substring(7));
     if (cmd.startsWith("@D RC ")) return liveConsole(cmd.substring(6));
@@ -160,6 +171,7 @@ static void deskRequest(String cmd) {
 void deskSerial(void*) {
     for (;;) {
         delay(5);
+        TextInput::pollPico();
         transfer.expire();
         if (!Serial.available()) continue;
         String cmd = Serial.readStringUntil('\n');

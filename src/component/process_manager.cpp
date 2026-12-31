@@ -7,6 +7,7 @@
 #include "../../../shared/GPUProtocol.h"
 #endif
 #include "process_manager.h"
+#include "TextInput.h"
 #include "system16/DeskTasks.h"
 #include <Wire.h>
 #include <algorithm>
@@ -149,6 +150,7 @@ void ProcessManager::killProcess(int id) {
             if ((*it)->state == PROC_STOPPING) return;
             if ((*it)->state.exchange(PROC_KILLED) != PROC_FINISHED && (*it)->handle) {
                 vTaskDelete((*it)->handle);
+                TextInput::cancelOwner((*it)->handle);
             }
             if (foregroundId == id) foregroundId = -1;
             Process* removed = *it;

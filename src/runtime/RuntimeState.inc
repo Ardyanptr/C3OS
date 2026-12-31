@@ -50,19 +50,79 @@ unsigned long lastActive = 0;
 bool isOnSleepMode = false;
 bool pendingLockscreen = false;
 
-// Menu content and scroll state
-const char* menuItems[] = {
-    "WiFi Scan",     "WiFi Connect",    "Settings",       "Brightness",    "Browser",
-    "WiFi Sniffer",  "Beacon Spammer",  "Pong",           "Hotspot",       "Ruler",
-    "Keyboard Cat",  "WiFi Storm",      "Echo Sniffer",   "IR Blaster",    "Flappy Bird",
-    "Factory Reset", "Check Integrity", "Online Story",   "Heap Monitor",  "Stopwatch",
-    "BenchMyESP",    "Minecraft",       "Stardew Valley", "Keyboard Emu",  "C3 Burner",
-    "WiFi Telnet",   "Doom Legacy",     "File Manager",   "Store Manager", "Timer",
-    "Update",        "Radar Maker",     "Prism Engine",   "Crash Manager", "C3VM Lite", "C3 Mind", "Troops", "CHIP-8", "Online Player"};
+using DesktopUI::Icon;
+enum class Category : uint8_t { WiFi, Wireless, Games, Media, Tools, Dev, System, Pinned, Count };
 
-constexpr int builtinCount = sizeof(menuItems) / sizeof(menuItems[0]);
+struct LauncherCategory {
+    const char* label;
+    Icon icon;
+};
+
+static constexpr LauncherCategory categories[] = {
+    {"WiFi", Icon::Network}, {"Wireless", Icon::Tool}, {"Games", Icon::Game},
+    {"Media", Icon::Text}, {"Tools", Icon::Clock}, {"Dev", Icon::Terminal},
+    {"System", Icon::Settings}, {"Pinned", Icon::Folder},
+};
+constexpr int categoryCount = static_cast<int>(Category::Count);
+static_assert(sizeof(categories) / sizeof(categories[0]) == categoryCount,
+              "Each category needs a label and icon");
+
+struct LauncherApp {
+    const char* label;
+    Icon icon;
+    Category category;
+};
+
+// Keep the index aligned with appTable for running apps and saved state.
+static constexpr LauncherApp launcherApps[] = {
+    {"WiFi Scan", Icon::Network, Category::WiFi},
+    {"WiFi Connect", Icon::Network, Category::WiFi},
+    {"Settings", Icon::Settings, Category::System},
+    {"Brightness", Icon::Settings, Category::System},
+    {"Browser", Icon::Network, Category::Media},
+    {"WiFi Sniffer", Icon::Network, Category::Wireless},
+    {"Beacon Spammer", Icon::Network, Category::Wireless},
+    {"Pong", Icon::Game, Category::Games},
+    {"Hotspot", Icon::Network, Category::WiFi},
+    {"Ruler", Icon::Tool, Category::Tools},
+    {"Keyboard Cat", Icon::Game, Category::Games},
+    {"WiFi Storm", Icon::Network, Category::Wireless},
+    {"Echo Sniffer", Icon::Network, Category::Wireless},
+    {"IR Blaster", Icon::Tool, Category::Wireless},
+    {"Flappy Bird", Icon::Game, Category::Games},
+    {"Factory Reset", Icon::Settings, Category::System},
+    {"Check Integrity", Icon::Tool, Category::System},
+    {"Online Story", Icon::Text, Category::Media},
+    {"Heap Monitor", Icon::Chart, Category::Dev},
+    {"Stopwatch", Icon::Clock, Category::Tools},
+    {"BenchMyESP", Icon::Chart, Category::Dev},
+    {"Minecraft", Icon::Game, Category::Games},
+    {"Stardew Valley", Icon::Game, Category::Games},
+    {"Keyboard Emu", Icon::Terminal, Category::Tools},
+    {"C3 Burner", Icon::Chart, Category::Dev},
+    {"WiFi Telnet", Icon::Terminal, Category::WiFi},
+    {"Doom Legacy", Icon::Game, Category::Games},
+    {"File Manager", Icon::Folder, Category::Tools},
+    {"Store Manager", Icon::Folder, Category::Tools},
+    {"Timer", Icon::Clock, Category::Tools},
+    {"Update", Icon::Tool, Category::System},
+    {"Radar Maker", Icon::Chart, Category::Tools},
+    {"Prism Engine", Icon::Grid, Category::Dev},
+    {"Crash Manager", Icon::Text, Category::System},
+    {"C3VM Lite", Icon::Terminal, Category::Dev},
+    {"C3 Mind", Icon::Text, Category::Dev},
+    {"Troops", Icon::Tool, Category::System},
+    {"CHIP-8", Icon::Game, Category::Games},
+    {"Online Player", Icon::Network, Category::Media},
+};
+constexpr int builtinCount = sizeof(launcherApps) / sizeof(launcherApps[0]);
 static Prism::Link shortcutLinks[Prism::MaxSlots];
-static int menuCount = builtinCount;
+static int shortcutCount = 0;
+static Category openCategory = Category::Count;
+static int categoryIndex = 0;
+static int categoryApps[builtinCount + Prism::MaxSlots];
+static int categoryAppCount = 0;
+static int categoryRow = 0;
 
 unsigned long scrollStartTime = 0;
 int SCROLL_DURATION = sysConfig.scroll_duration;
@@ -86,17 +146,6 @@ static int menuVisibleRows() {
     const int configured = sysConfig.draw_count;
     return configured > 0 ? min(configured, MENU_MAX_ROWS) : MENU_MAX_ROWS;
 }
-
-using DesktopUI::Icon;
-static constexpr Icon menuIcons[] = {
-    Icon::Network, Icon::Network,  Icon::Settings, Icon::Settings, Icon::Network, Icon::Network,
-    Icon::Network, Icon::Game,     Icon::Network,  Icon::Tool,     Icon::Game,    Icon::Network,
-    Icon::Network, Icon::Tool,     Icon::Game,     Icon::Settings, Icon::Tool,    Icon::Text,
-    Icon::Chart,   Icon::Clock,    Icon::Chart,    Icon::Game,     Icon::Game,    Icon::Terminal,
-    Icon::Chart,   Icon::Terminal, Icon::Game,     Icon::Folder,   Icon::Folder,  Icon::Clock,
-    Icon::Tool,    Icon::Chart,    Icon::Grid,     Icon::Text,     Icon::Terminal, Icon::Text, Icon::Tool, Icon::Game, Icon::Network};
-static_assert(sizeof(menuIcons) / sizeof(menuIcons[0]) == builtinCount,
-              "Each launcher entry needs an icon");
 
 // Reserved state (declared but not read anywhere yet)
 static unsigned long lastTick = 0;

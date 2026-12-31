@@ -613,7 +613,7 @@ void runLuaScript(const char* path) {
     delay(100);
 }
 
-bool runLuaScriptArgs(const char* path, const String& cmdline) {
+bool runLuaScriptArgs(const char* path, const String& cmdline, LuaBootProgress bootProgress) {
     if (luaRunning) return false;
     luaRunning = true;
 
@@ -633,6 +633,20 @@ bool runLuaScriptArgs(const char* path, const String& cmdline) {
             if (seconds >= 30 && seconds <= 600) Troops::configure(seconds);
             return 0;
         });
+    }
+    if (bootProgress) {
+        auto* callback = static_cast<LuaBootProgress*>(lua_newuserdatauv(L, sizeof(bootProgress), 0));
+        *callback = bootProgress;
+        lua_pushcclosure(L, [](lua_State* state) -> int {
+            auto* progress = static_cast<LuaBootProgress*>(lua_touserdata(state, lua_upvalueindex(1)));
+            const auto percent = luaL_checkinteger(state, 1);
+            luaL_argcheck(state, percent >= 0 && percent <= 100, 1, "expected 0 to 100");
+            (*progress)(static_cast<uint8_t>(percent));
+            return 0;
+        }, 1);
+        lua_setglobal(L, "c3_boot_progress");
+        // Older init.lua files can draw to the buffer, but boot owns OLED updates.
+        lua_register(L, "c3_update", [](lua_State*) -> int { return 0; });
     }
 
     int argIdx = 1;
