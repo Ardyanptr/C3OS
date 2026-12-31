@@ -1,0 +1,77 @@
+﻿<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C3Video | Pratinjau OLED</title>
+<style>
+body{background:#0c1119;color:#eaf2ff;font:16px system-ui;margin:6vh auto;width:min(92%,760px)}
+h1{letter-spacing:-1px;margin:0}p{color:#a5b8cd}canvas{display:block;width:100%;background:black;image-rendering:pixelated;border:1px solid #344456;margin:24px 0}
+button,select{background:#192839;color:white;padding:12px;border:1px solid #40546b;border-radius:8px;font:inherit;max-width:100%}
+button{cursor:pointer}#play{background:#72e7bd;color:#081a19;font-weight:bold}
+nav{display:flex;gap:10px;flex-wrap:wrap}select{flex:1}
+</style>
+<h1>C3Video</h1>
+<p>Pratinjau OLED &nbsp; / &nbsp; 128 × 64 &nbsp; / &nbsp; 10 FPS &nbsp; / &nbsp; Tanpa audio</p>
+<canvas width="128" height="64"></canvas>
+<nav><select aria-label="Video"></select><button id="play" disabled>Putar</button><button id="stop" disabled>Stop</button></nav>
+<p role="status">Memuat katalog…</p>
+<script>
+const el=s=>document.querySelector(s), list=el('select'), play=el('#play'), stopBtn=el('#stop'), statusText=el('[role=status]');
+const ctx=el('canvas').getContext('2d'), img=ctx.createImageData(128,64);
+let controller;
+fetch(new URL('catalog.json',document.baseURI)).then(r=>{
+ if(!r.ok) throw Error('Katalog tidak tersedia.');
+ return r.json();
+}).then(items=>{
+ for(const item of items) list.add(new Option(item.title,item.url));
+ if(items.length>1) list.selectedIndex=1;
+ play.disabled=false;
+ statusText.textContent='Pilih video lalu tekan Putar.';
+}).catch(()=>statusText.textContent='Katalog tidak tersedia.');
+stopBtn.onclick=()=>controller.abort();
+play.onclick=async()=>{
+ controller=new AbortController();
+ play.disabled=list.disabled=true;stopBtn.disabled=false;
+ statusText.textContent='Menyiapkan video…';
+ try{
+  const response=await fetch(new URL('.'+list.value,document.baseURI),{signal:controller.signal});
+  if(!response.ok) throw Error(response.status===503?'Server sedang dipakai.':'Video gagal dibuka.');
+  const reader=response.body.getReader();
+  let buf=new Uint8Array(0);
+  async function take(n){
+   while(buf.length<n){
+    const {done,value}=await reader.read();
+    if(done){if(!buf.length)return null;throw Error('Stream terputus.');}
+    const joined=new Uint8Array(buf.length+value.length);
+    joined.set(buf);joined.set(value,buf.length);buf=joined;
+   }
+   const part=buf.subarray(0,n);buf=buf.subarray(n);return part;
+  }
+  const header=await take(7);
+  if(!header||String.fromCharCode(...header.slice(0,4))!=='C3V1'||!header[6])throw Error('Format video salah.');
+  let count=0,next=performance.now();
+  while(!controller.signal.aborted){
+   const h=await take(6);if(!h)break;
+   const size=h[0]+256*h[1], data=await take(size);
+   if(!data||size>1024||!size||size%2)throw Error('Frame rusak.');
+   let frame=data;
+   if(size<1024){
+    frame=new Uint8Array(1024);let pos=0;
+    for(let i=0;i<size;i+=2){frame.fill(data[i+1],pos,pos+data[i]);pos+=data[i];}
+    if(pos!==1024)throw Error('RLE rusak.');
+   }
+   for(let i=0;i<8192;i++){
+    const v=frame[(i>>10)*128+(i&127)]&(1<<((i>>7)&7))?255:0;
+    img.data[4*i]=img.data[4*i+1]=img.data[4*i+2]=v;img.data[4*i+3]=255;
+   }
+   ctx.putImageData(img,0,0);
+   statusText.textContent=list.selectedOptions[0].text+' · '+Math.floor(count++/header[6])+' detik';
+   next=Math.max(next+1000/header[6],performance.now());
+   await new Promise(r=>setTimeout(r,next-performance.now()));
+  }
+  statusText.textContent=controller.signal.aborted?'Dihentikan.':'Selesai.';
+ }catch(e){statusText.textContent=controller.signal.aborted?'Dihentikan.':e.message;}
+ finally{controller.abort();play.disabled=list.disabled=false;stopBtn.disabled=true;}
+};
+</script>
+</html>
