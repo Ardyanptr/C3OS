@@ -1,7 +1,8 @@
-# C3OS
+# C3OS Firmware
 
-[![C3OS Update Checks](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml/badge.svg?branch=main)](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml)
-[![Latest Commit On Main](https://img.shields.io/github/last-commit/Ardyanptr/C3OS/main?style=flat-square&logo=github)](https://github.com/Ardyanptr/C3OS/commits/main/)
+[Monorepo overview](../README.md) · [Pico firmware](../C3RP2040/) · [Android companion](../C3Link/README.md) · [C3VM guest tools](../C3VM/README.md)
+
+[![C3OS Update Checks](https://github.com/Ardyanptr/C3OS/actions/workflows/check-update.yml/badge.svg)](../.github/workflows/check-update.yml)
 [![ESP32-C3](https://img.shields.io/badge/host-ESP32--C3-E7352C?style=flat-square&logo=espressif&logoColor=white)](docs/Hardware.md)
 [![PlatformIO](https://img.shields.io/badge/build-PlatformIO-F5822A?style=flat-square&logo=platformio&logoColor=white)](docs/Build.md)
 
