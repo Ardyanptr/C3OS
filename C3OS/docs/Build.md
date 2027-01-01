@@ -1,12 +1,13 @@
 # Build, flash, and first boot
 
-[Home](../README.md) · [Wiring](Hardware.md) · [Recovery and updates](Recovery-and-Updates.md)
+[Monorepo](../../README.md) · [Firmware](../README.md) · [Wiring](Hardware.md) · [Recovery and updates](Recovery-and-Updates.md)
 
 ## Prerequisites
 
 - **PlatformIO Core** with `pio` on your PATH, or a PlatformIO terminal in VS Code. Install Git and have an internet connection for the initial toolchain and library downloads.
 - USB data cables. If the serial port is missing, check the driver for your board's USB bridge, such as CP210x or CH34x/CH91xx.
-- Matching sources from the same workspace revision. ESP32-C3 and Pico include cross-project headers such as `shared/C3ECProtocol.h` and `shared/C3Keys.h`. If you cloned only the `C3OS` firmware repository, obtain the matching **`shared/`** directory and the companion projects for the boards you want to build. PlatformIO does not download them as library dependencies.
+- A checkout of the full monorepo. The board projects consume headers from the root [`shared/`](../../shared/) directory, including `C3ECProtocol.h` and `C3Keys.h`.
+- If `extra_scripts` enables `build_rust.py`, install Cargo with an edition 2024 toolchain and run `rustup target add riscv32imc-unknown-none-elf`. The hook builds `C3OS/c3rust` in the PlatformIO environment's build directory.
 
 ```text
 workspace/
@@ -28,7 +29,7 @@ workspace/
 | `C3RP2040/` | `pico` | Raspberry Pi platform from the Git URL in the project config, Arduino-Pico by Earle Philhower. Produces `firmware.uf2`. |
 | `ESP8266C3/` | `esp12e` | Platform espressif8266 and Arduino. Produces `firmware.bin` for ESP-12E. |
 
-Run these commands from the **parent workspace**. Inside `C3OS/`, omit `-d C3OS` for ESP32-C3 commands.
+Run these commands from the **repository root**. Inside `C3OS/`, omit `-d C3OS` for ESP32-C3 commands.
 
 ```sh
 pio --version
@@ -39,7 +40,7 @@ pio run -d C3RP2040 -e pico
 pio run -d ESP8266C3 -e esp12e
 ```
 
-The `buildfs` target creates an image from `C3OS/data/` without writing to a board. If the C3OS config points to an unavailable path such as `C:/PIO/C3OS/`, set `build_dir` and `build_cache_dir` to writable local paths, or override them with `PLATFORMIO_BUILD_DIR` and `PLATFORMIO_BUILD_CACHE_DIR`. The firmware output follows the configured build directory. [PlatformIO build directory](https://docs.piolabs.com/reference/platformio-ini/platformio/build-dir) · [PlatformIO build cache](https://docs.piolabs.com/reference/platformio-ini/platformio/build-cache-dir)
+The `buildfs` target creates a LittleFS image from `C3OS/data/`. By default PlatformIO writes build output under each project's `.pio/build/<environment>/` directory. For a shorter writable path on Windows, set `PLATFORMIO_BUILD_DIR` and `PLATFORMIO_BUILD_CACHE_DIR` in the local shell. [PlatformIO build directory](https://docs.piolabs.com/reference/platformio-ini/platformio/build-dir) · [PlatformIO build cache](https://docs.piolabs.com/reference/platformio-ini/platformio/build-cache-dir)
 
 ## Flash the ESP32-C3
 
@@ -64,7 +65,7 @@ Keep the layout in [`c3partition.csv`](../c3partition.csv). The 4 MB flash layou
 pio run -d ESP8266C3 -e esp12e -t upload --upload-port COM7
 ```
 
-On Windows, **`Upload-Semua.bat`**, when included in the parent workspace, can build and upload selected boards. **`Publis-Update.bat`** provides USB upload and a separate Lua package publishing workflow. Initial LittleFS setup still uses the ESP32-C3 filesystem upload above. [Publisher guide](Publisher.md)
+On Windows, [`Upload-Semua.bat`](../../Upload-Semua.bat) in the repository root builds and uploads selected boards. [`Publis-Update.bat`](../../Publis-Update.bat) provides USB upload and a separate Lua package publishing workflow. Follow the ESP32-C3 filesystem steps above for initial LittleFS setup. [Publisher guide](Publisher.md)
 
 ## First power-on
 

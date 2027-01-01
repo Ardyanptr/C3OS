@@ -110,7 +110,11 @@ class GameClient {
     void drawDayCounter();
 
     void updateDayNight();
+    void updateMovement(float dt);
+    void updateVertical(float dt);
     void handleInput(float dt);
+    void drawBlocks();
+    void runOnlineCoop();
     bool pollControls(bool playing);
     bool confirmQuit();
     void waitRelease();

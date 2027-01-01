@@ -48,6 +48,9 @@
 #include "esp_vfs_dev.h"
 #include "driver/uart.h"
 
+// rust go brr
+extern "C" uint32_t c3rust_add(uint32_t a, uint32_t b);
+
 // Declare these functions first because several screens call each other.
 
 void showLockscreen(bool isWake);
@@ -187,6 +190,9 @@ void setup() {
     handle_crash_recovery(reason);
     C3EC::stage(EC::Stage::Security);
     SecurityKernel::begin();
+
+    Serial.println(c3rust_add(20, 22));
+
     runBootMenu(storageReady);
 }
 

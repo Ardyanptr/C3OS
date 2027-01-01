@@ -1,6 +1,6 @@
 # C3OS Publisher
 
-Run `Publis-Update.bat` from the parent workspace containing C3OS, ESP8266C3, C3RP2040, and `Upload-Semua.bat`. Use Python 3.10 or newer, Git, and GCC on PATH. USB uploads also require PlatformIO. Publishing requires Git push access to `Ardyanptr/C3OS` and permission to write workflows when first installing the Publisher tooling.
+Run [`Publis-Update.bat`](../../Publis-Update.bat) from the monorepo root. Use Python 3.10 or newer, Git, and GCC on PATH. USB uploads also require PlatformIO. Publishing requires Git push access to `Ardyanptr/C3OS` and permission to write workflows when first installing the Publisher tooling.
 
 ## Desktop interface
 
@@ -15,7 +15,7 @@ Open `Publis-Update.bat` on Windows. The desktop GUI uses Tkinter. If Tkinter is
 
 1. Make changes in `C3OS/data`. The Publisher writes `cfg/update.json`. Start with `main` matching `origin/main` and an empty staging area. Local uncommitted changes can be included when they are in the managed scope.
 2. Choose **1** for a summary or **2** for a full diff. A, M, and D mean added, modified, and deleted. `+` and `-` count lines. An exclamation mark identifies a boot-critical file. Moves count as a deletion and addition. Git normalizes CRLF before hashing, and binary files have no line counts.
-3. Choose **3** for boot simulation, review, and a release title. `KIRIM` pushes two commits to `publish/<id>`. The first contains the Lua snapshot, version metadata, and admin tools. The second contains the manifest. Review workflow, script, test and documentation changes in the full diff. Keep secrets out of the candidate branch.
+3. Choose **3** for boot simulation, review, and a release title. `KIRIM` pushes two commits to `publish/<id>`. The first contains the Lua snapshot, version metadata, admin tools, and the payload copies for the legacy channel. The second contains both manifests. Review the workflow, scripts, tests, and documentation in the full diff.
 4. GitHub Actions checks pushes and pull requests with read-only repository permissions. Publisher checks the run for the expected workflow, branch and SHA. Set `GH_TOKEN` locally with Actions read permission if needed for private repository access or rate limits. If checks fail, fix the source and create another candidate. If waiting times out, choose **4** to resume from `refs/c3os/pending-publish`.
 5. Review the final GitHub diff and test on a spare board. Enter the exact displayed `RILIS` phrase after checks pass. Publisher pushes a fast-forward update to `main` and retains the candidate for audit. If `main` changed, synchronize and repeat. GitHub branch protection still applies.
 
@@ -39,7 +39,7 @@ Install compatible updater firmware over USB first. Keep the existing LittleFS w
 4. Use **UP/DOWN** to review the release and changed files. Press **OK** to view counts and package size, then **OK** again to install. **ACTION** can cancel before installation, with a delay during some network operations. Reapplying the same version can repair managed changes, including CRLF differences. Approved changes replace local edits to managed files.
 5. Maintain power. Follow the restart prompt and choose normal C3OS boot. Trial boot skips Fast Boot and runs `init.lua`. Safe Boot defers the test.
 
-C3 reads the manifest from `Ardyanptr/C3OS` on `main`. Package URLs and `releases/c3os-version.json` must point to the same commit. TLS uses the ESP-IDF CA bundle. The device trusts the repository and CA roots. It validates file sizes, SHA-256 and Lua syntax in `/.pub`. Leave LittleFS space for staging, the journal and its margin. A file that meets the size limit can still exceed the available Lua memory.
+C3 fetches [`data/cfg/update.json`](../../data/cfg/update.json) from `main`. At migration this file carries the last legacy release's manifest and pinned commit. New releases generate the compatibility manifest alongside [`C3OS/data/cfg/update.json`](../data/cfg/update.json) and put the corresponding payloads and version metadata in the pinned commit. The compatibility manifest uses root-level Git paths so existing firmware accepts its URLs. The LittleFS paths stay the same. TLS uses the ESP-IDF CA bundle. The device validates file sizes, SHA-256 and Lua syntax in `/.pub`. Leave LittleFS space for staging, the journal and its margin. A file that meets the size limit can still exceed the available Lua memory.
 
 The local config is replaced last. The journal can recover package files after interrupted installation, failed init, or reset during a normal boot trial. Backups are removed after init and covered service startup reach the desktop or lock screen. Later faults and script side effects outside the package are outside rollback coverage. When the journal or LittleFS fails, enter RCPM or Recovery and preserve `/.pub`. The current updater ignores `pending_update.json` from older firmware.
 

@@ -72,4 +72,13 @@ To pair a different phone, use **Forget phone** on C3OS and remove the old pairi
 - **File Manager**. Open **Tools → File Manager → Internal Flash** to browse LittleFS. **OK** opens a directory or a supported file, and **ACTION** goes back. The app can hand recognized packages and scripts to their matching runtimes.
 - **Timer**. In **Tools → Timer**, use **UP/DOWN** to change the duration in ten-second steps, **OK** to start, and hold **OK** to exit.
 - **Prism shortcuts**. Open the inspector for an instance in **Dev → Prism Engine** and select **Pin shortcut**. Open the shortcut from **Pinned** in the launcher. [Prism reference](Prism-Admin.md)
+- **Online Player**. In **Media → Online Player → Server URL**, enter your LAN server address or a public HTTPS catalog host. [Host C3Video online](Online-Player.md)
+
+## Online co-op in the C3OS block game
+
+Choose **Games → Minecraft → Online Co-op** on both devices. Enter the same relay base URL and room key. **UP/DOWN** move, **OK** jumps, and holding **OK + ACTION** opens the exit prompt. Other players appear as outlined figures. The current mode shares player positions on the existing generated terrain. Block edits, inventories, mobs, and saved worlds are outside this mode's scope.
+
+For a local test, set `C3COOP_ROOM_KEY` in the server process environment and run `python -B C3OS/tools/c3coop_server.py --bind 0.0.0.0` from the parent workspace. Enter the server's private LAN URL on both devices, for example `http://192.168.1.10:8766`. The local server defaults to loopback when `--bind` is omitted. Use a room key of 8–64 letters, digits, underscores, or hyphens. Share it only with the players you want to invite.
+
+For internet play, deploy `C3OS/tools/c3coop_server.py` as a persistent WSGI application using the `create_app()` factory and an HTTPS endpoint. Set the same room key in the host's environment. Use one worker process so all players share the same in-memory room, and allow concurrent requests through threads. The relay supports up to eight players. GitHub Pages can serve the video catalog and a persistent application host is required for multiplayer.
 - **C3Desk**. The Windows companion can show the OLED, accept input, use Serial, transfer files, and display diagnostics depending on firmware support. Disconnect it before using the same port from PlatformIO. [C3Desk guide](../C3Desk.md)

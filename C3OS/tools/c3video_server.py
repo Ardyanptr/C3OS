@@ -13,6 +13,25 @@ import zlib
 FPS = 10
 DEFAULT_FOLDER = Path(__file__).resolve().parents[2] / "C3Videos"
 DEFAULT_PORT = 8765
+VIDEO_EXTENSIONS = {".mp4", ".webm", ".mkv", ".mov"}
+
+
+def video_files(folder):
+    return sorted(p for p in folder.iterdir() if p.is_file() and not p.is_symlink()
+                  and p.suffix.lower() in VIDEO_EXTENSIONS)
+
+
+def catalog_entry(index, path):
+    return dict(title=path.stem if path else "OLED test", url=f"/v/{index}.c3v")
+
+
+def ffmpeg_arguments(path):
+    source = ["-i", str(path)] if path else [
+        "-f", "lavfi", "-i", f"testsrc2=size=128x64:rate={FPS}:duration=10"]
+    return ["-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe",
+            *source, "-an", "-vf",
+            f"fps={FPS},scale=128:64:force_original_aspect_ratio=decrease,pad=128:64:(ow-iw)/2:(oh-ih)/2,format=gray",
+            "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
 
 
 class VideoServer(ThreadingHTTPServer):
@@ -21,8 +40,7 @@ class VideoServer(ThreadingHTTPServer):
         if not self.ffmpeg:
             raise OSError("Install FFmpeg dan tambahkan ke PATH.")
         folder.mkdir(parents=True, exist_ok=True)
-        self.videos = [None] + sorted(p for p in folder.iterdir() if p.is_file()
-            and not p.is_symlink() and p.suffix.lower() in {".mp4", ".webm", ".mkv", ".mov"})
+        self.videos = [None, *video_files(folder)]
         self.slot = threading.BoundedSemaphore(1)
         self.stream_lock = threading.Lock()
         self.encoder = None
@@ -93,7 +111,7 @@ class Video(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
         if self.path == "/catalog.json":
-            data = json.dumps([dict(title=path.stem if path else "OLED test", url=f"/v/{i}.c3v")
+            data = json.dumps([catalog_entry(i, path)
                                for i, path in enumerate(self.server.videos)]).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -114,13 +132,7 @@ class Video(BaseHTTPRequestHandler):
             self.server.slot.release()
 
     def stream(self, path):
-        source = ["-i", str(path)] if path else [
-            "-f", "lavfi", "-i", "testsrc2=size=128x64:rate=10:duration=10"]
-        cmd = ["-nostdin", "-loglevel", "error", "-protocol_whitelist",
-               "file,pipe", *source, "-an", "-vf",
-               "fps=10,scale=128:64:force_original_aspect_ratio=decrease,pad=128:64:(ow-iw)/2:(oh-ih)/2,format=gray",
-               "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
-        with self.server.encode_video(cmd) as proc:
+        with self.server.encode_video(ffmpeg_arguments(path)) as proc:
             self.connection.settimeout(300)
             frame = proc.stdout.read(8192)
             if len(frame) != 8192:

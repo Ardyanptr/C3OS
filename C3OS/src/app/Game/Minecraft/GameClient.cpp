@@ -2,11 +2,17 @@
 #include "GameClient.h"
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <WiFiManager.h>
 #include <WiFiUdp.h>
+#include <esp_http_client.h>
 #include <esp_task_wdt.h>
+#include <time.h>
+#include "app/Essential/BrowserPage.h"
+#include "component/vkeyboard.h"
 
 extern uint8_t texture[9][8];
+extern "C" esp_err_t esp_crt_bundle_attach(void*);
 
 // Constructor
 
@@ -361,8 +367,7 @@ bool GameClient::pollControls(bool playing) {
     return false;
 }
 
-void GameClient::handleInput(float dt) {
-    // Movement
+void GameClient::updateMovement(float dt) {
     float nextX = playerX;
     if (left) nextX -= moveSpeed * dt;
     if (right) nextX += moveSpeed * dt;
@@ -381,6 +386,25 @@ void GameClient::handleInput(float dt) {
         onGround = false;
         vTaskDelay(2);
     }
+}
+
+void GameClient::updateVertical(float dt) {
+    velY += gravity * dt;
+    playerY += velY * dt;
+    if (getBlockAt((int)(playerX + 0.3f), (int)(playerY + 1.0f)) != 0 ||
+        getBlockAt((int)(playerX + 0.7f), (int)(playerY + 1.0f)) != 0) {
+        if (velY > 0) {
+            playerY = (int)playerY;
+            velY = 0;
+            onGround = true;
+        }
+    } else {
+        onGround = false;
+    }
+}
+
+void GameClient::handleInput(float dt) {
+    updateMovement(dt);
 
     // Attack (pinA tap)
     if (attack) {
@@ -491,6 +515,7 @@ void GameClient::begin() {
     loadTexture("/GameClient/Minecraft/leaves.bin", BLOCK_LEAVES);
 
     waitRelease();
+    bool previousLeft = false, previousRight = false;
     for (;;) {
         if (pollControls(false)) return;
         display.clearBuffer();
@@ -500,26 +525,29 @@ void GameClient::begin() {
         display.drawStr(24, 20, "MINECRAFT");
 
         // Menu items
-        const char* items[] = {"Singleplayer", "Multiplayer"};
-        for (int i = 0; i < 2; i++) {
+        const char* items[] = {"Singleplayer", "LAN Multiplayer", "Online Co-op"};
+        for (int i = 0; i < 3; i++) {
             if (menuIndex == i)
-                display.drawRBox(29, 26 + i * 11, 71, 9, 3);
+                display.drawRBox(21, 24 + i * 11, 86, 9, 3);
             else
-                display.drawRFrame(29, 26 + i * 11, 71, 9, 3);
+                display.drawRFrame(21, 24 + i * 11, 86, 9, 3);
             display.setDrawColor(menuIndex == i ? 2 : 1);
             display.setFont(u8g2_font_4x6_tr);
-            display.drawStr(41, 33 + i * 11, items[i]);
+            display.drawStr(29, 31 + i * 11, items[i]);
             display.setDrawColor(1);
         }
         display.drawStr(12, 63, "Hold OK + ACTION for menu");
         display.sendBuffer();
 
-        if (left) menuIndex = 0;
-        if (right) menuIndex = 1;
+        if (left && !previousLeft) menuIndex = (menuIndex + 2) % 3;
+        if (right && !previousRight) menuIndex = (menuIndex + 1) % 3;
+        previousLeft = left;
+        previousRight = right;
         if (jump) {
             waitRelease();
             if (menuIndex == 0) break;
-            if (startMultiplayerSearch()) return;
+            if (menuIndex == 1 && startMultiplayerSearch()) return;
+            if (menuIndex == 2) runOnlineCoop();
             waitRelease();
         }
         esp_task_wdt_reset();
@@ -570,19 +598,7 @@ void GameClient::runGame() {
         handleInput(dt);
 
         // ── Physics
-        velY += gravity * dt;
-        playerY += velY * dt;
-
-        if (getBlockAt((int)(playerX + 0.3f), (int)(playerY + 1.0f)) != 0 ||
-            getBlockAt((int)(playerX + 0.7f), (int)(playerY + 1.0f)) != 0) {
-            if (velY > 0) {
-                playerY = (int)playerY;
-                velY = 0;
-                onGround = true;
-            }
-        } else {
-            onGround = false;
-        }
+        updateVertical(dt);
 
         // ── Mob update
         int dmgThisFrame = mobSystem.update(playerX, playerY, isNight, dt,
@@ -612,36 +628,7 @@ void GameClient::runGame() {
         drawClouds();
 
         // Blocks
-        for (int x = (int)camX; x < (int)camX + 18; x++) {
-            for (int y = (int)camY; y < (int)camY + 10; y++) {
-                uint8_t b = getBlockAt(x, y);
-                if (b == BLOCK_AIR) continue;
-
-                int sx = (int)((x - camX) * 8);
-                int sy = (int)((y - camY) * 8);
-
-                if (b <= 4 && texture[b][0] != 0) {
-                    display.drawBitmap(sx, sy, 1, 8, texture[b]);
-                } else {
-                    // Fallback pattern per block type
-                    display.drawFrame(sx, sy, 8, 8);
-                    if (b == BLOCK_ORE) {
-                        display.drawBox(sx + 2, sy + 2, 2, 2);
-                        display.drawBox(sx + 5, sy + 4, 2, 2);
-                    }
-                    if (b == BLOCK_CHEST) {
-                        display.drawBox(sx + 1, sy + 1, 6, 6);
-                        display.setDrawColor(0);
-                        display.drawBox(sx + 3, sy + 2, 2, 2);
-                        display.setDrawColor(1);
-                    }
-                    if (b == BLOCK_TORCH) {
-                        display.drawLine(sx + 4, sy + 1, sx + 4, sy + 6);
-                        display.drawBox(sx + 3, sy, 2, 2);
-                    }
-                }
-            }
-        }
+        drawBlocks();
 
         // Mobs
         mobSystem.draw(&display, camX, camY);
@@ -687,7 +674,38 @@ void GameClient::runGame() {
     }
 }
 
-// Multiplayer (unchanged from original)
+void GameClient::drawBlocks() {
+    for (int x = (int)camX; x < (int)camX + 18; x++) {
+        for (int y = (int)camY; y < (int)camY + 10; y++) {
+            uint8_t b = getBlockAt(x, y);
+            if (b == BLOCK_AIR) continue;
+
+            int sx = (int)((x - camX) * 8);
+            int sy = (int)((y - camY) * 8);
+            if (b <= 4 && texture[b][0] != 0) {
+                display.drawBitmap(sx, sy, 1, 8, texture[b]);
+                continue;
+            }
+            display.drawFrame(sx, sy, 8, 8);
+            if (b == BLOCK_ORE) {
+                display.drawBox(sx + 2, sy + 2, 2, 2);
+                display.drawBox(sx + 5, sy + 4, 2, 2);
+            }
+            if (b == BLOCK_CHEST) {
+                display.drawBox(sx + 1, sy + 1, 6, 6);
+                display.setDrawColor(0);
+                display.drawBox(sx + 3, sy + 2, 2, 2);
+                display.setDrawColor(1);
+            }
+            if (b == BLOCK_TORCH) {
+                display.drawLine(sx + 4, sy + 1, sx + 4, sy + 6);
+                display.drawBox(sx + 3, sy, 2, 2);
+            }
+        }
+    }
+}
+
+// Legacy LAN multiplayer.
 
 bool GameClient::startMultiplayerSearch() {
     display.clearBuffer();

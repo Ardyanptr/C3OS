@@ -73,33 +73,6 @@ static const char* uiLayout = R"json(
 }
 )json";
 
-static const char* updateConfig = R"json(
-{
-    "ver": "1.1.0010b",
-    "wn": "Security Update",
-    "file_updated": "/init.lua",
-    "updates_file": [
-        {
-            "local_path": "/security/troops.lua",
-            "url": "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/security/troops.lua"
-        },
-        {
-            "local_path": "/init.lua",
-            "url": "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/init.lua"
-
-        },
-        {
-            "local_path": "/systemd/rclocal.lua",
-            "url": "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/systemd/rclocal.lua"
-        }
-    ],
-    "updates_config": {
-        "local_path": "/cfg/update.json",
-        "url": "https://raw.githubusercontent.com/Ardyanptr/C3OS/refs/heads/main/data/cfg/update.json"
-    }
-}
-)json";
-
 const char* userPrefsLua = R"lua(
 USER_CONF = {
     theme_color = 1,

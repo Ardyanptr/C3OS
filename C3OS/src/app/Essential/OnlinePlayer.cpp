@@ -1,19 +1,30 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <algorithm>
+#include <esp_http_client.h>
 #include <memory>
 #include <new>
+#include <time.h>
+#include "BrowserPage.h"
 #include "component/process_manager.h"
 #include "component/rp2040link.h"
+#include "component/vkeyboard.h"
 #include "system16/Desk.h"
 #include "../../../../shared/C3Video.h"
+
+extern "C" esp_err_t esp_crt_bundle_attach(void*);
+extern void appHeartBeat();
 
 namespace {
 using namespace C3Video;
 #ifndef C3VIDEO_SERVER
-#define C3VIDEO_SERVER "http://192.168.100.2:8765"
+#define C3VIDEO_SERVER "https://ardyanptr.github.io/C3OS"
 #endif
+constexpr size_t CatalogLimit = 8192;
+constexpr size_t ServerUrlLimit = 200;
+constexpr C3Web::View CatalogPath = "/catalog.json";
 
 enum Key { None, Up, Down, Select, Back };
 Key physicalKey() {
@@ -45,6 +56,41 @@ void notice(const char* line, const char* detail = "") {
     display.drawStr(1, 31, line);
     display.drawStr(1, 45, detail);
     display.sendBuffer();
+}
+
+std::string serverUrl(C3Web::View input) {
+    input = C3Web::trim(input);
+    if (input.empty() || input.size() > ServerUrlLimit ||
+        input.find_first_of("?# \t\r\n") != input.npos) return {};
+    auto url = C3Web::resolve({}, input.find("://") == input.npos
+                                    ? "https://" + std::string(input) : std::string(input));
+    while (!url.empty() && url.back() == '/') url.pop_back();
+    return url.size() <= ServerUrlLimit ? url : std::string{};
+}
+
+std::string loadServer() {
+    Preferences prefs;
+    if (prefs.begin("c3video", true)) {
+        const String saved = prefs.getString("server");
+        if (auto url = serverUrl(saved.c_str()); !url.empty()) return url;
+    }
+    return serverUrl(C3VIDEO_SERVER);
+}
+
+void editServer(std::string& current) {
+    VirtualKeyboard keyboard(&display, &btnUp, &btnDown, &btnOK);
+    const String input = keyboard.runTransient(appHeartBeat);
+    if (input.isEmpty()) return;
+    auto url = serverUrl(input.c_str());
+    Preferences prefs;
+    if (url.empty()) notice("Invalid server URL");
+    else if (!prefs.begin("c3video", false) || prefs.putString("server", url.c_str()) != url.size())
+        notice("Could not save server");
+    else {
+        current = std::move(url);
+        return;
+    }
+    delay(1000);
 }
 
 struct PicoBus : RP2040Link::BusLock {
@@ -101,35 +147,72 @@ struct PicoBus : RP2040Link::BusLock {
 };
 
 struct Connection {
+    static constexpr int EndOfBody = -2;
     WiFiClient socket;
     HTTPClient http;
-    ~Connection() { http.end(); socket.stop(); }
-    int open(const char* path) {
+    esp_http_client_handle_t secure = nullptr;
+    int length = -1;
+
+    ~Connection() {
+        if (secure) esp_http_client_cleanup(secure);
+        http.end();
+        socket.stop();
+    }
+
+    int open(const std::string& base, C3Web::View path) {
+        const std::string url = base + std::string(path);
+        if (C3Web::starts(base, "https://")) {
+            esp_http_client_config_t config{};
+            config.url = url.c_str();
+            config.crt_bundle_attach = esp_crt_bundle_attach;
+            config.disable_auto_redirect = true;
+            config.timeout_ms = 3500;
+            secure = esp_http_client_init(&config);
+            if (!secure) return -1;
+            esp_http_client_set_header(secure, "Accept-Encoding", "identity");
+            if (esp_http_client_open(secure, 0) != ESP_OK) return -1;
+            length = esp_http_client_fetch_headers(secure);
+            if (esp_http_client_is_chunked_response(secure)) length = -1;
+            esp_http_client_set_timeout_ms(secure, 300);
+            return esp_http_client_get_status_code(secure);
+        }
         http.useHTTP10(true);
         http.setReuse(false);
         http.setConnectTimeout(2200);
         http.setTimeout(3000);
-        if (!http.begin(socket, String(C3VIDEO_SERVER) + path)) return -1;
-        return http.GET();
+        if (!http.begin(socket, url.c_str())) return -1;
+        http.addHeader("Accept-Encoding", "identity");
+        const int code = http.GET();
+        length = http.getSize();
+        return code;
+    }
+
+    int read(uint8_t* data, size_t size) {
+        if (secure) {
+            const int count = esp_http_client_read(secure, reinterpret_cast<char*>(data), size);
+            if (count <= 0 && esp_http_client_is_complete_data_received(secure)) return EndOfBody;
+            return count;
+        }
+        const int count = socket.available();
+        if (count > 0) return socket.read(data, std::min<size_t>(size, count));
+        return socket.connected() ? 0 : EndOfBody;
     }
 };
 
 enum class Result { Ok, End, Stop, Failed };
-Result receiveBytes(WiFiClient& stream, uint8_t* data, size_t n) {
+Result receiveBytes(Connection& stream, uint8_t* data, size_t n) {
     uint32_t last = millis();
     size_t pos = 0;
     while (pos < n) {
-        int available = stream.available();
-        if (available > 0) {
-            int got = stream.read(data+pos, std::min<size_t>(n-pos, available));
-            if (got > 0) {
-                pos += got;
-                last = millis();
-                continue;
-            }
-        }
-        if (!stream.connected() && !stream.available()) return pos ? Result::Failed : Result::End;
         if (key() == Back) return Result::Stop;
+        const int got = stream.read(data+pos, n-pos);
+        if (got > 0) {
+            pos += got;
+            last = millis();
+            continue;
+        }
+        if (got == Connection::EndOfBody) return pos ? Result::Failed : Result::End;
+        if (got < 0) return Result::Failed;
         if (millis()-last > 4000) return Result::Failed;
         delay(3);
     }
@@ -142,16 +225,15 @@ struct Buffers {
     Receiver output;
 };
 
-const char* play(const char* path, bool pico) {
+const char* play(const std::string& base, const char* path, bool pico) {
     notice("Buffering...", pico ? "Decoder: RP2040" : "Decoder: ESP32-C3");
     std::unique_ptr<Buffers> buf(new(std::nothrow) Buffers);
     if (!buf) return "Not enough RAM";
     Connection c;
-    int code = c.open(path);
+    int code = c.open(base, path);
     if (code != 200) return code == 503 ? "Server busy" : "Stream unavailable";
-    auto& stream = c.http.getStream();
     uint8_t header[7];
-    Result result = receiveBytes(stream, header, sizeof header);
+    Result result = receiveBytes(c, header, sizeof header);
     if (result == Result::Stop) return nullptr;
     if (result != Result::Ok || memcmp(header, "C3V1", 4) || header[4] != 128 ||
         header[5] != 64 || !header[6] || header[6] > 30) return "Invalid C3V1 header";
@@ -171,12 +253,12 @@ const char* play(const char* path, bool pico) {
         }
         if (int32_t(millis()-next) < 0) { delay(3); continue; }
         uint8_t record[6];
-        result = receiveBytes(stream, record, sizeof record);
+        result = receiveBytes(c, record, sizeof record);
         if (result == Result::End || result == Result::Stop) return nullptr;
         if (result != Result::Ok) return "Stream timeout";
         unsigned n = read16(record);
         if (!n || n > Size || n % 2) return "Bad frame size";
-        result = receiveBytes(stream, buf->payload, n);
+        result = receiveBytes(c, buf->payload, n);
         if (result == Result::Stop) return nullptr;
         if (result != Result::Ok) return "Stream interrupted";
         uint32_t expected = read16(record+2) | (uint32_t(read16(record+4)) << 16);
@@ -203,18 +285,57 @@ const char* play(const char* path, bool pico) {
     }
 }
 
-const char* catalog(bool pico) {
-    if (WiFi.status() != WL_CONNECTED) return "Connect WiFi first";
-    notice("Loading catalog...", C3VIDEO_SERVER);
-    if (pico && !PicoBus().status()) return "Check Pico firmware";
-    JsonDocument doc;
+const char* readCatalog(const std::string& base, JsonDocument& doc) {
+    std::unique_ptr<uint8_t[]> bytes;
+    size_t size = 0;
     {
         Connection c;
-        if (c.open("/catalog.json") != 200) return "Server unreachable";
-        if (c.http.getSize() <= 0 || c.http.getSize() > 8192) return "Catalog size error";
-        if (deserializeJson(doc, c.http.getStream(), DeserializationOption::NestingLimit(3)))
-            return "Catalog JSON error";
+        const int code = c.open(base, CatalogPath);
+        if (code != 200)
+            return code >= 300 && code < 400 ? "Use final server URL" : "Catalog unavailable";
+        if (!c.length || c.length > static_cast<int>(CatalogLimit)) return "Catalog size error";
+        const size_t capacity = c.length > 0 ? static_cast<size_t>(c.length) : CatalogLimit + 1;
+        bytes.reset(new(std::nothrow) uint8_t[capacity]);
+        if (!bytes) return "Not enough RAM";
+
+        uint32_t last = millis();
+        while (size < capacity) {
+            if (key() == Back) return "";
+            const int count = c.read(bytes.get() + size, std::min<size_t>(512, capacity - size));
+            if (count == Connection::EndOfBody && c.length < 0) break;
+            if (count < 0 || millis()-last > 4000) return "Catalog interrupted";
+            if (count) {
+                size += count;
+                last = millis();
+            } else delay(3);
+        }
     }
+    if (!size || size > CatalogLimit) return "Catalog size error";
+    const auto* str = reinterpret_cast<const char*>(bytes.get());
+    if (deserializeJson(doc, str, size, DeserializationOption::NestingLimit(3)))
+        return "Catalog JSON error";
+    return nullptr;
+}
+
+const char* catalog(const std::string& base, bool pico) {
+    if (base.empty()) return "Set Server URL first";
+    if (WiFi.status() != WL_CONNECTED) return "Connect WiFi first";
+    if (pico && !PicoBus().status()) return "Check Pico firmware";
+    if (C3Web::starts(base, "https://") && time(nullptr) < 1704067200) {
+        notice("Syncing clock...", "ACT Cancel");
+        configTime(0, 0, "pool.ntp.org", "time.google.com");
+        const uint32_t started = millis();
+        while (time(nullptr) < 1704067200) {
+            if (key() == Back) return nullptr;
+            if (millis()-started > 8000) return "Clock sync failed";
+            delay(40);
+        }
+    }
+    char address[26];
+    snprintf(address, sizeof address, "%.25s", base.c_str());
+    notice("Loading catalog...", address);
+    JsonDocument doc;
+    if (const char* error = readCatalog(base, doc)) return *error ? error : nullptr;
     JsonArray items = doc.as<JsonArray>();
     unsigned count = items.size();
     if (!count) return "No videos";
@@ -237,8 +358,12 @@ const char* catalog(bool pico) {
         if (k == Down) pos = (pos+1)%count;
         if (k == Select) {
             const char* path = items[pos]["url"] | "";
-            if (strncmp(path, "/v/", 3) || strpbrk(path, "\r\n ")) return "Invalid video URL";
-            const char* error = play(path, pico);
+            const C3Web::View video(path);
+            if (!C3Web::starts(video, "/v/") || video.size() > 96 ||
+                video.find("..") != video.npos ||
+                video.substr(3).find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != video.npos ||
+                video.size() <= 7 || video.substr(video.size() - 4) != ".c3v") return "Invalid video URL";
+            const char* error = play(base, path, pico);
             release();
             if (error) { notice(error); delay(1300); }
         }
@@ -247,22 +372,37 @@ const char* catalog(bool pico) {
 }
 
 void runOnlinePlayer() {
-    bool pico = false;
+    auto server = loadServer();
+    int selected = 0;
+    const auto viewCatalog = [&](bool pico) {
+        if (const char* error = catalog(server, pico)) {
+            notice(error, "Check C3Video server");
+            delay(1600);
+        }
+        release();
+    };
     release();
+    if (WiFi.status() == WL_CONNECTED && !server.empty()) viewCatalog(false);
     for (;;) {
-        title("Online Player / Decoder");
-        display.drawStr(5, 28, pico ? "  ESP32-C3" : "> ESP32-C3");
-        display.drawStr(5, 42, pico ? "> RP2040 Pico" : "  RP2040 Pico");
-        display.drawStr(1, 63, "OK Catalog   ACT Exit");
+        title("Online Player");
+        display.drawStr(5, 23, selected == 0 ? "> ESP32-C3 decoder" : "  ESP32-C3 decoder");
+        display.drawStr(5, 34, selected == 1 ? "> RP2040 decoder" : "  RP2040 decoder");
+        display.drawStr(5, 45, selected == 2 ? "> Server URL" : "  Server URL");
+        const char* host = server.empty() ? "No server configured" :
+                           server.c_str() + server.find("://") + 3;
+        char status[25];
+        snprintf(status, sizeof status, "%.24s", host);
+        display.drawStr(5, 54, status);
+        display.drawStr(1, 63, selected == 2 ? "OK Edit      ACT Exit" : "OK Catalog   ACT Exit");
         display.sendBuffer();
         Key k;
         while ((k = key()) == None) delay(8);
         release();
         if (k == Back) return;
-        if (k == Up || k == Down) pico = !pico;
+        if (k == Up || k == Down) selected = (selected + (k == Up ? 2 : 1)) % 3;
         if (k == Select) {
-            const char* error = catalog(pico);
-            if (error) { notice(error, "Check C3Video server"); delay(1600); }
+            if (selected == 2) editServer(server);
+            else viewCatalog(selected == 1);
         }
     }
 }

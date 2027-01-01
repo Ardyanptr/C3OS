@@ -4,12 +4,18 @@
         {
             "label": "Upload Pico",
             "type": "shell",
-            "command": "platformio run -e pico -t upload"
+            "command": "platformio run -e pico -t upload",
+            "options": {
+                "cwd": "${workspaceFolder}/../C3RP2040"
+            }
         },
         {
             "label": "Upload ESP32",
             "type": "shell",
-            "command": "platformio run -e esp32-c3-devkitc-02 -t upload"
+            "command": "platformio run -e esp32-c3-devkitc-02 -t upload",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            }
         }
     ]
 }

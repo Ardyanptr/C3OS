@@ -25,6 +25,7 @@ inline unsigned esp_random(){return 72;}
 inline unsigned esp_reset_reason(){return 2;}
 inline unsigned uxTaskGetNumberOfTasks(){return 17;}
 inline unsigned getCpuFrequencyMhz(){return 160;}
+inline void deskCount(unsigned) {}
 inline bool i2cMutex=true,busy=false;
 #define pdPASS 1
 #define pdTRUE 1

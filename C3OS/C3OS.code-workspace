@@ -11,5 +11,72 @@
 			"path": "../C3RP2040"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"files.watcherExclude": {
+			"**/.pio/build/**": true,
+			"**/.pio/build-cache/**": true,
+			"**/.pio/build_cache/**": true,
+			"**/.pio/c3video-cloud-demo/**": true,
+			"**/.pio/oled-check/**": true,
+			"**/build/**": true,
+			"**/target/**": true,
+			"**/.cache/**": true,
+			"**/CACHE_DIR/**": true,
+			"**/.VSCodeCounter/**": true,
+			"**/__pycache__/**": true
+		},
+		"search.exclude": {
+			"**/.pio": true,
+			"**/build": true,
+			"**/target": true,
+			"**/.cache": true,
+			"**/CACHE_DIR": true,
+			"**/.VSCodeCounter": true,
+			"**/__pycache__": true
+		},
+		"C_Cpp.intelliSenseEngine": "default",
+		"C_Cpp.files.exclude": {
+			"**/.pio/build": true,
+			"**/.pio/build-cache": true,
+			"**/.pio/build_cache": true,
+			"**/.pio/c3video-cloud-demo": true,
+			"**/.pio/oled-check": true,
+			"**/build": true,
+			"**/target": true,
+			"**/.cache": true,
+			"**/CACHE_DIR": true,
+			"**/.VSCodeCounter": true
+		},
+		"python.analysis.exclude": [
+			"**/.pio",
+			"**/build",
+			"**/target",
+			"**/.cache",
+			"**/CACHE_DIR",
+			"**/.VSCodeCounter",
+			"**/.git",
+			"**/__pycache__",
+			"**/node_modules"
+		],
+		"rust-analyzer.cargo.target": "riscv32imc-unknown-none-elf",
+		"rust-analyzer.cargo.targetDir": true,
+		"rust-analyzer.files.exclude": [
+			".pio",
+			".cache",
+			"build",
+			"target",
+			"c3rust/target"
+		],
+		"git.openRepositoryInParentFolders": "always",
+		"git.repositoryScanIgnoredFolders": [
+			"node_modules",
+			".pio",
+			"build",
+			"target",
+			".cache",
+			"CACHE_DIR",
+			".VSCodeCounter",
+			"__pycache__"
+		]
+	}
 }
