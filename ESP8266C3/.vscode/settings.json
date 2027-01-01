@@ -1,0 +1,8 @@
+{
+    "clangd.arguments": [
+        "--query-driver=C:/Users/muted/.platformio/packages/toolchain-*/bin/*-gcc*",
+        "--background-index",
+        "--clang-tidy",
+        "--header-insertion=never"
+    ]
+}

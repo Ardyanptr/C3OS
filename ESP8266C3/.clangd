@@ -1,0 +1,19 @@
+CompileFlags:
+  CompilationDatabase: "./"
+  Add: [
+    "-target", "xtensa-lx106-elf",
+    "-x", "c++",
+    # Gunakan jalur paling dasar saja, biarkan rekursi bekerja
+    "-isystem", "C:/Users/muted/.platformio/packages/toolchain-xtensa/xtensa-lx106-elf/include",
+    "-isystem", "C:/Users/muted/.platformio/packages/toolchain-xtensa/xtensa-lx106-elf/include/c++/10.3.0",
+    "-isystem", "C:/Users/muted/.platformio/packages/toolchain-xtensa/xtensa-lx106-elf/include/c++/10.3.0/xtensa-lx106-elf",
+    "-isystem", "C:/Users/muted/.platformio/packages/framework-arduinoespressif8266/cores/esp8266",
+    # Force include Arduino.h agar macro dasar terdefinisi
+    "-include", "Arduino.h"
+  ]
+  Remove: [
+    "-mlongcalls",
+    "-mtext-section-literals",
+    "-fipa-pta",
+    "-free"
+  ]
