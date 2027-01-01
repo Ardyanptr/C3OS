@@ -176,7 +176,10 @@ class PublisherTests(unittest.TestCase):
     def test_local_monorepo_publishing(self):
         legacy = self.repository()
         self.publish_legacy_fixture(legacy)
-        base = self.migrate()
+        self.migrate()
+        self.put(pub.MANIFEST, (self.repo / "C3OS" / pub.MANIFEST).read_bytes())
+        base = self.commit("preserve OTA channel during migration")
+        pub.ci()
         self.git("init", "--bare", str(self.remote))
         self.git("remote", "add", "origin", str(self.remote))
         self.git("push", "origin", "main")

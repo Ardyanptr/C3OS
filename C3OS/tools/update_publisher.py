@@ -269,6 +269,11 @@ def verify_manifest(repo, ref, manifest):
         for path, data in {**pinned, VERSION: encode(info)}.items():
             require(regular_blob(repo, pin, path) == data,
                     f"Salinan kompatibilitas tidak cocok: {path}")
+    elif project_prefix(repo, ref) and git("ls-tree", ref, "--", MANIFEST, repo=repo):
+        # During migration, the old channel still serves the manifest whose
+        # files and metadata live in the immutable legacy commit.
+        require(json.loads(regular_blob(repo, ref, MANIFEST)) == manifest,
+                "Manifest kompatibilitas tidak cocok dengan Git")
     return pinned
 
 
@@ -360,8 +365,12 @@ def release_scope(repo, release):
         old, _ = previous(base, repo)
         prior_pin = old.get("commit")
         tracked_mirrors = set()
-        if prior_pin and project_prefix(repo, prior_pin):
-            tracked_mirrors = set(verify_manifest(repo, base, old)) | {VERSION, MANIFEST}
+        if prior_pin:
+            if project_prefix(repo, prior_pin):
+                tracked_mirrors = set(verify_manifest(repo, base, old)) | {VERSION, MANIFEST}
+            elif git("ls-tree", base, "--", MANIFEST, repo=repo):
+                verify_manifest(repo, base, old)
+                tracked_mirrors.add(MANIFEST)
         for path in mirrors - tracked_mirrors:
             require(not git("--literal-pathspecs", "ls-tree", base, "--", path, repo=repo),
                     f"Path kompatibilitas sudah dipakai: {path}")
